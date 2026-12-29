@@ -47,6 +47,14 @@
       <p class="muted" style="font-size:0.76rem;margin:0.85rem 0 0;">Waiting for payment… Do not close this screen</p>
       <script src="{{ url_for('static', filename='js/pay.js') }}"></script>
     {% else %}
+      <div class="status-anim status-anim-inline">
+        <svg class="anim-svg cross-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <circle class="anim-circle" cx="32" cy="32" r="28" fill="none" stroke="#fee2e2" stroke-width="4"/>
+          <circle class="anim-circle-stroke" cx="32" cy="32" r="28" fill="none" stroke="#dc2626" stroke-width="4"/>
+          <path class="anim-mark cross-path" fill="none" stroke="#dc2626" stroke-width="5" stroke-linecap="round" d="M22 22l20 20"/>
+          <path class="anim-mark cross-path cross-path-2" fill="none" stroke="#dc2626" stroke-width="5" stroke-linecap="round" d="M42 22L22 42"/>
+        </svg>
+      </div>
       <p><span class="badge badge-{{ order.status|lower }}">{{ order.status }}</span></p>
       <p class="muted">{{ order.failure_reason or 'This order is no longer active.' }}</p>
       <a class="btn btn-primary btn-block" href="{{ url_for('orders.home') }}">Create New Order</a>
