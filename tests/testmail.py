@@ -17,8 +17,10 @@ from sqlalchemy import select
 
 
 class _FakeHttpResponse:
-    def __init__(self, body: dict):
-        self._raw = json.dumps(body).encode("utf-8")
+    def __init__(self, body: dict | str, *, status: int = 200, content_type: str = "application/json"):
+        self._raw = body.encode("utf-8") if isinstance(body, str) else json.dumps(body).encode("utf-8")
+        self.status = status
+        self.headers = {"Content-Type": content_type}
 
     def read(self) -> bytes:
         return self._raw
@@ -238,3 +240,65 @@ def test_mailsetu_rest_inbox_reader_and_poller(test_app, monkeypatch):
         refreshed = db.get(PaymentOrder, order.id)
         assert refreshed.status == "PAID"
         assert refreshed.utr == "501234569999"
+
+
+def test_mailsetu_cloudflare_headers_and_html_error_formatting(test_app, monkeypatch):
+    import io
+    import urllib.error
+
+    seen_headers: list[dict] = []
+
+    def fake_403(req, timeout=15):
+        seen_headers.append({k.lower(): v for k, v in req.header_items()})
+        html = (
+            '<!DOCTYPE html><!--[if lt IE 7]> <html class="no-js ie6 oldie" lang="en-US"> '
+            '<![endif]--><title>Attention Required! | Cloudflare</title><body>Sorry</body>'
+        ).encode("utf-8")
+        raise urllib.error.HTTPError(
+            req.full_url,
+            403,
+            "Forbidden",
+            {"Content-Type": "text/html; charset=UTF-8"},
+            io.BytesIO(html),
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_403)
+
+    with get_session() as db:
+        update_settings(
+            db,
+            upi_id="merchant@okaxis",
+            payee_name="Demo Merchant",
+            imap_email="",
+            imap_app_password_plain="",
+            is_enabled=True,
+            admin_username="admin",
+            mailsetu_enabled=True,
+            mailsetu_base_url="https://mailsetu.example.com",
+            mailsetu_api_key_plain="ms_live_cf_test_999",
+            mailsetu_smtp_id="1",
+        )
+        ok, err = check_mailsetu_inbox(db, admin_username="admin")
+        assert ok is False
+        assert "HTTP 403" in err
+        assert "Cloudflare" in err
+        assert "<!DOCTYPE" not in err
+
+    assert seen_headers[0]["accept"] == "application/json"
+    assert seen_headers[0]["user-agent"].startswith("Mozilla/5.0")
+    assert "Chrome/131" in seen_headers[0]["user-agent"]
+
+    # Also verify non-JSON 200 OK HTML doesn't raise JSONDecodeError
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda req, timeout=15: _FakeHttpResponse(
+            "<html><title>Just a moment...</title></html>",
+            status=200,
+            content_type="text/html",
+        ),
+    )
+    with get_session() as db:
+        ok2, err2 = fetch_mailsetu_inbox(db)
+        assert ok2 is False
+        assert "Cloudflare" in err2
+        assert "<html" not in err2.lower()

@@ -19,6 +19,57 @@ from shared.security import ALLOWED_SENDER_DOMAINS, decrypt_secret
 DEFAULT_MAILSETU_BASE_URL = "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run"
 DEFAULT_INBOX_FOLDERS = "INBOX,[Gmail]/Spam"
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+MAILSETU_USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+def _mailsetu_headers(api_key: str, *, content_type: Optional[str] = None) -> dict[str, str]:
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/json",
+        "User-Agent": MAILSETU_USER_AGENT,
+    }
+    if content_type:
+        headers["Content-Type"] = content_type
+    return headers
+
+
+def _format_mailsetu_error(prefix: str, code: int, body: str, reason: str = "", content_type: str = "") -> str:
+    raw = (body or "").strip()
+    lower = raw.lower()
+    ct_lower = (content_type or "").lower()
+    is_html = "text/html" in ct_lower or lower.startswith("<!doctype html") or lower.startswith("<html") or "<!--" in lower[:60]
+
+    if is_html:
+        if any(sig in lower for sig in ("cloudflare", "cf-ray", "just a moment", "attention required", "ie6 oldie", "__cf_")):
+            return (
+                f"{prefix} HTTP {code}: Blocked by Cloudflare WAF (HTML response). "
+                "Verify the MailSetu API URL or allow API requests in Cloudflare."
+            )
+        title_match = re.search(r"<title[^>]*>(.*?)</title>", raw, re.IGNORECASE | re.DOTALL)
+        if title_match:
+            title = re.sub(r"\s+", " ", title_match.group(1)).strip()[:120]
+            if title:
+                return f"{prefix} HTTP {code}: Unexpected HTML response ({title})."
+        plain = re.sub(r"<[^>]+>", " ", raw)
+        plain = re.sub(r"\s+", " ", plain).strip()[:160]
+        return f"{prefix} HTTP {code}: Unexpected HTML response{': ' + plain if plain else '.'}"
+
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                detail = parsed.get("detail") or parsed.get("error") or parsed.get("message")
+                if detail:
+                    return f"{prefix} HTTP {code}: {str(detail)[:220]}"
+        except ValueError:
+            pass
+        compact = re.sub(r"\s+", " ", raw)[:220]
+        return f"{prefix} HTTP {code}: {compact}"
+
+    return f"{prefix} HTTP {code}: {reason or 'Request failed'}"
 
 
 def is_valid_email(value: Optional[str]) -> bool:
@@ -85,21 +136,24 @@ def fetch_mailsetu_inbox(
     endpoint = f"{base_url}/v1/emails/inbox?{query}"
     req = urllib.request.Request(
         endpoint,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Accept": "application/json",
-            "User-Agent": "UPIAutoVerify-MailSetu/1.0",
-        },
+        headers=_mailsetu_headers(api_key),
         method="GET",
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
+            ct = resp.headers.get("Content-Type", "")
             raw = resp.read().decode("utf-8", errors="replace")
-            data = json.loads(raw) if raw else {}
+            if not raw:
+                return True, {}
+            try:
+                data = json.loads(raw)
+            except ValueError:
+                return False, _format_mailsetu_error("MailSetu inbox", resp.status, raw, "Non-JSON response", ct)
             return True, data
     except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")[:300]
-        return False, f"MailSetu inbox HTTP {exc.code}: {body or exc.reason}"
+        ct = exc.headers.get("Content-Type", "") if exc.headers else ""
+        body = exc.read().decode("utf-8", errors="replace")
+        return False, _format_mailsetu_error("MailSetu inbox", exc.code, body, str(exc.reason), ct)
     except Exception as exc:
         return False, f"MailSetu inbox request failed: {exc}"
 
@@ -176,19 +230,30 @@ def send_mailsetu_email(
     req = urllib.request.Request(
         endpoint,
         data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "UPIAutoVerify-MailSetu/1.0",
-        },
+        headers=_mailsetu_headers(api_key, content_type="application/json"),
         method="POST",
     )
 
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
+            ct = resp.headers.get("Content-Type", "")
             raw = resp.read().decode("utf-8", errors="replace")
-            data = json.loads(raw) if raw else {}
+            if raw:
+                try:
+                    data = json.loads(raw)
+                except ValueError:
+                    err = _format_mailsetu_error("MailSetu", resp.status, raw, "Non-JSON response", ct)
+                    log_audit(
+                        session,
+                        "MAILSETU_EMAIL_FAILED",
+                        actor_type=actor_type,
+                        actor_id=actor_id,
+                        order_id=order_id,
+                        metadata={"to": recipients, "error": err},
+                    )
+                    return False, err
+            else:
+                data = {}
             msg_id = data.get("message_id", "")
             status = data.get("status", "accepted")
             log_audit(
@@ -207,8 +272,9 @@ def send_mailsetu_email(
             )
             return True, f"Sent via MailSetu ({status}) {msg_id}".strip()
     except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")[:300]
-        err = f"MailSetu HTTP {exc.code}: {body or exc.reason}"
+        ct = exc.headers.get("Content-Type", "") if exc.headers else ""
+        body = exc.read().decode("utf-8", errors="replace")
+        err = _format_mailsetu_error("MailSetu", exc.code, body, str(exc.reason), ct)
         log_audit(
             session,
             "MAILSETU_EMAIL_FAILED",
