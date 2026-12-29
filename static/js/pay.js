@@ -1,31 +1,35 @@
 (function () {
   document.querySelectorAll("[data-copy]").forEach(function (btn) {
     btn.addEventListener("click", async function () {
-      const val = btn.getAttribute("data-copy");
+      var val = btn.getAttribute("data-copy");
+      var label = btn.getAttribute("data-copy-label") || "Copied to clipboard";
       if (!val) return;
       try {
         await navigator.clipboard.writeText(val);
-        const orig = btn.textContent;
+        var orig = btn.textContent;
         btn.textContent = "Copied!";
+        if (window.showToast) window.showToast(label, "success");
         setTimeout(function () { btn.textContent = orig; }, 1400);
-      } catch (_) {}
+      } catch (_) {
+        if (window.showToast) window.showToast("Copy failed — copy manually", "danger");
+      }
     });
   });
 
-  const root = document.getElementById("upi-tracker");
+  var root = document.getElementById("upi-tracker");
   if (!root) return;
 
-  const expiresIso = root.dataset.expiresAt;
-  const statusUrl = root.dataset.statusUrl;
-  const receiptUrl = root.dataset.receiptUrl;
-  const countdownEl = document.getElementById("upi-countdown");
+  var expiresIso = root.dataset.expiresAt;
+  var statusUrl = root.dataset.statusUrl;
+  var receiptUrl = root.dataset.receiptUrl;
+  var countdownEl = document.getElementById("upi-countdown");
 
   if (expiresIso && countdownEl) {
-    const expiresMs = new Date(expiresIso).getTime();
-    const tick = function () {
-      const diff = Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
-      const m = String(Math.floor(diff / 60)).padStart(2, "0");
-      const s = String(diff % 60).padStart(2, "0");
+    var expiresMs = new Date(expiresIso).getTime();
+    var tick = function () {
+      var diff = Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
+      var m = String(Math.floor(diff / 60)).padStart(2, "0");
+      var s = String(diff % 60).padStart(2, "0");
       countdownEl.textContent = diff > 0 ? "Expires in " + m + ":" + s : "Order expired";
       if (diff === 0) window.location.reload();
     };
@@ -36,10 +40,11 @@
   if (statusUrl) {
     setInterval(async function () {
       try {
-        const resp = await fetch(statusUrl, { credentials: "same-origin" });
+        var resp = await fetch(statusUrl, { credentials: "same-origin" });
         if (!resp.ok) return;
-        const data = await resp.json();
+        var data = await resp.json();
         if (data.status === "PAID" && receiptUrl) {
+          if (window.showToast) window.showToast("Payment verified! Opening receipt…", "success");
           window.location.href = receiptUrl;
         } else if (data.status && data.status !== "PENDING") {
           window.location.reload();
