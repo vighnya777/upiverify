@@ -1,0 +1,46 @@
+services:
+  - type: web
+    name: upi-autoverify-web
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60
+    healthCheckPath: /healthz
+    envVars:
+      - key: RENDER
+        value: "true"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: UPI_ENCRYPTION_KEY
+        generateValue: true
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: upi-autoverify-db
+          property: connectionString
+
+  - type: worker
+    name: upi-autoverify-poller
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python worker.py
+    envVars:
+      - key: POLL_INTERVAL_SECONDS
+        value: "10"
+      - key: UPI_ENCRYPTION_KEY
+        fromService:
+          type: web
+          name: upi-autoverify-web
+          envVarKey: UPI_ENCRYPTION_KEY
+      - key: DATABASE_URL
+        fromDatabase:
+          name: upi-autoverify-db
+          property: connectionString
+
+databases:
+  - name: upi-autoverify-db
+    plan: free
