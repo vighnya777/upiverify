@@ -122,3 +122,68 @@ def test_api_order_creation_return_url_and_hmac_webhook(test_app, monkeypatch):
     assert r_rcpt.status_code == 200
     assert b"Return to Application" in r_rcpt.data
     assert b"https://vidyasetu.example.com/fees/done?ref=STU-102-FEE-5" in r_rcpt.data
+
+
+def test_public_api_docs_list_idempotency_and_cancel(test_app):
+    client = test_app.test_client()
+
+    # Public docs, health, and OpenAPI schema
+    docs_resp = client.get("/docs")
+    assert docs_resp.status_code == 200
+    assert "UPI Auto-Verify API Docs" in docs_resp.get_data(as_text=True)
+
+    health = client.get("/api/health").get_json()
+    assert health["status"] == "ok"
+
+    oa = client.get("/api/openapi.json").get_json()
+    assert oa["openapi"] == "3.0.3"
+    assert "/api/orders/{order_id}/cancel" in oa["paths"]
+
+    with get_session() as db:
+        update_settings(
+            db,
+            upi_id="merchant@okaxis",
+            payee_name="Demo",
+            imap_email="",
+            imap_app_password_plain="",
+            is_enabled=True,
+            admin_username="admin",
+            api_key_plain="prod-api-key-999",
+        )
+
+    hdrs = {"X-API-Key": "prod-api-key-999", "Idempotency-Key": "IDEM-101"}
+    r1 = client.post(
+        "/api/orders",
+        headers=hdrs,
+        json={"reference_id": "REF-IDEM-101", "payer_name": "Kiran", "amount": "45.00"},
+    )
+    assert r1.status_code == 201
+    oid = r1.get_json()["order_id"]
+
+    # Retry with same Idempotency-Key returns same order (200) instead of creating duplicate
+    r2 = client.post(
+        "/api/orders",
+        headers=hdrs,
+        json={"reference_id": "REF-IDEM-101", "payer_name": "Kiran", "amount": "45.00"},
+    )
+    assert r2.status_code == 200
+    assert r2.get_json()["order_id"] == oid
+    assert r2.get_json()["idempotent_reused"] is True
+
+    # GET /api/orders lists orders with filtering
+    lst = client.get("/api/orders?status=PENDING&reference_id=REF-IDEM-101", headers=hdrs).get_json()
+    assert lst["count"] == 1
+    assert lst["orders"][0]["order_id"] == oid
+
+    # POST /api/orders/<id>/utr returns 400 when UTR not matched
+    utr_resp = client.post(f"/api/orders/{oid}/utr", headers=hdrs, json={"utr": "501111222233"})
+    assert utr_resp.status_code == 400
+    assert utr_resp.get_json()["ok"] is False
+
+    # POST /api/orders/<id>/cancel cancels PENDING order (200), second cancel returns 409
+    c1 = client.post(f"/api/orders/{oid}/cancel", headers=hdrs, json={"reason": "Customer canceled"})
+    assert c1.status_code == 200
+    assert c1.get_json()["status"] == "EXPIRED"
+
+    c2 = client.post(f"/api/orders/{oid}/cancel", headers=hdrs)
+    assert c2.status_code == 409
