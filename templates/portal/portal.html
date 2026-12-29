@@ -1,0 +1,104 @@
+{% set _is_admin = session.get('admin_role', '')|lower in ('admin', 'superadmin') and session.get('admin_privilege_verified', True) %}
+{% extends "_admin_shell.html" if _is_admin else "base.html" %}
+{% set active_nav = 'api_keys' %}
+{% block title %}API Keys — UPI Auto-Verify{% endblock %}
+{% block breadcrumb %}<span>API Keys</span>{% endblock %}
+
+{% macro portal_body() %}
+<div class="card card-md" style="margin-bottom:1.25rem;{% if _is_admin %}margin-left:0;max-width:none;{% endif %}">
+  <div class="header-row" style="margin-bottom:0.5rem;">
+    <div>
+      <span class="paise-pill" style="margin-bottom:0.4rem;">Developer Portal · {{ session.get('admin_role', 'merchant')|title }}</span>
+      <h1 style="margin:0.2rem 0 0.25rem;font-size:1.55rem;">API Key Management</h1>
+      <p class="muted" style="margin:0;font-size:0.88rem;">Generate, regenerate, or revoke <code>X-API-Key</code> tokens to create UPI payment orders and verify transactions via REST API.</p>
+    </div>
+    <a class="btn btn-outline btn-sm" href="/docs">View API Docs →</a>
+  </div>
+
+  {% if new_key %}
+    <div class="alert alert-success" style="margin-top:0.9rem;">
+      <div style="font-weight:700;margin-bottom:6px;">Copy your new API key now (shown only once):</div>
+      <div class="inline-form">
+        <input id="new-api-key-val" type="text" readonly value="{{ new_key }}" class="mono" style="font-weight:700;">
+        <button type="button" class="btn btn-dark btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('new-api-key-val').value);this.textContent='Copied!';if(window.showToast)window.showToast('API key copied!','success');">Copy</button>
+      </div>
+    </div>
+  {% endif %}
+
+  <hr class="sep">
+
+  <form method="POST" action="{{ url_for('portal.create_key') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="key-name" style="display:block;font-weight:600;margin-bottom:6px;font-size:0.88rem;color:#334155;">Create New API Key</label>
+    <div class="inline-form">
+      <input id="key-name" name="name" type="text" required minlength="2" maxlength="80" placeholder="e.g. VidyaSetu Production, My Shop App">
+      <button type="submit" class="btn btn-primary">Generate Key</button>
+    </div>
+  </form>
+</div>
+
+<div class="card card-md" style="margin-bottom:1.25rem;{% if _is_admin %}margin-left:0;max-width:none;{% endif %}">
+  <h2 style="margin-top:0;font-size:1.12rem;">Active &amp; Revoked Keys</h2>
+  {% if keys %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Key Prefix</th>
+            <th>Status</th>
+            <th>Last Used (UTC)</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for k in keys %}
+            <tr>
+              <td><strong>{{ k.name }}</strong></td>
+              <td class="mono nowrap">{{ k.key_prefix }}••••••••</td>
+              <td>
+                {% if k.is_active %}
+                  <span class="badge badge-paid">ACTIVE</span>
+                {% else %}
+                  <span class="badge badge-rejected">REVOKED</span>
+                {% endif %}
+              </td>
+              <td class="nowrap muted">{{ k.last_used_at }}</td>
+              <td class="nowrap">
+                {% if k.is_active %}
+                  <form method="POST" action="{{ url_for('portal.regenerate_key', key_id=k.id) }}" style="display:inline;margin:0 4px 0 0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-outline btn-sm">Regenerate</button>
+                  </form>
+                  <form method="POST" action="{{ url_for('portal.revoke_key', key_id=k.id) }}" style="display:inline;margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-danger btn-sm">Revoke</button>
+                  </form>
+                {% else %}
+                  <span class="muted">—</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">No API keys yet</div>
+      <p class="muted" style="margin:0;font-size:0.86rem;">Generate your first key above to start calling <code>POST /api/orders</code>.</p>
+    </div>
+  {% endif %}
+</div>
+
+<div class="card card-md" style="{% if _is_admin %}margin-left:0;max-width:none;{% endif %}">
+  <h2 style="margin-top:0;font-size:1.1rem;">Quick Start Test (cURL)</h2>
+  <pre class="code-box">curl -X POST {{ base_url }}/api/orders \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: {{ new_key or 'uv_live_YOUR_GENERATED_KEY' }}" \
+  -d '{"reference_id":"ORDER-1","payer_name":"Aarav","amount":"10.00"}'</pre>
+</div>
+{% endmacro %}
+
+{% block admin_content %}{{ portal_body() }}{% endblock %}
+{% block content %}{{ portal_body() }}{% endblock %}
