@@ -1,40 +1,74 @@
 {% extends "base.html" %}
-{% block title %}Create UPI Payment — UPI Auto-Verify{% endblock %}
+{% block title %}Pay via UPI — UPI Auto-Verify{% endblock %}
 
 {% block content %}
-<div class="mobile-frame">
-  <div class="mobile-hero">
-    <div style="font-size:0.74rem;letter-spacing:0.08em;text-transform:uppercase;opacity:0.9;font-weight:700;">Instant UPI Auto-Verify</div>
-    <h1 style="margin:6px 0 4px;font-size:1.45rem;">Pay via UPI</h1>
-    <div style="font-size:0.84rem;opacity:0.9;">Unique paise matching · 15-min QR · Zero gateway fees</div>
+<section class="hero-section">
+  <div class="hero-badge">
+    <span class="live-dot" aria-hidden="true"></span>
+    Zero-Fee Instant UPI Verification
   </div>
-  <div class="mobile-body">
-    {% if not enabled %}
-      <div class="alert alert-warning" style="margin-bottom:0;">
-        UPI payments are currently turned off by the administrator.
+  <h1 class="hero-title">Fast, Automatic UPI Checkout</h1>
+  <p class="hero-sub">Generate a unique-paise dynamic QR code and get verified automatically in seconds with an instant digital receipt.</p>
+</section>
+
+<div class="card card-sm">
+  {% if not enabled %}
+    <div class="empty-state" style="padding:1.5rem 0.5rem;">
+      <div class="empty-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
       </div>
-    {% else %}
-      <form method="POST" action="{{ url_for('orders.create') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <div class="field">
-          <label for="reference_id">Invoice / Reference ID</label>
-          <input id="reference_id" name="reference_id" type="text" required placeholder="INV-2026-001">
-        </div>
-        <div class="field">
-          <label for="payer_name">Payer Name</label>
-          <input id="payer_name" name="payer_name" type="text" required placeholder="Aarav Sharma">
-        </div>
-        <div class="field">
-          <label for="payer_contact">Email (for MailSetu Receipt) or Phone</label>
-          <input id="payer_contact" name="payer_contact" type="text" placeholder="aarav@example.com">
-        </div>
-        <div class="field">
-          <label for="amount">Amount (INR)</label>
-          <input id="amount" name="amount" type="number" step="0.01" min="1" required placeholder="500.00">
-        </div>
-        <button type="submit" class="btn btn-primary btn-block">Generate Dynamic UPI QR</button>
-      </form>
-    {% endif %}
-  </div>
+      <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">UPI Payments Paused</div>
+      <p class="muted" style="margin:0;font-size:0.88rem;">UPI payments are currently turned off by the administrator.</p>
+    </div>
+  {% else %}
+    <div style="margin-bottom:1.15rem;">
+      <h2 style="margin:0 0 2px;font-size:1.18rem;letter-spacing:-0.01em;">Create Payment Order</h2>
+      <p class="muted" style="margin:0;font-size:0.84rem;">Enter your details to generate a 15-minute dynamic UPI QR.</p>
+    </div>
+    <form method="POST" action="{{ url_for('orders.create') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="reference_id">Invoice / Reference ID</label>
+        <input id="reference_id" name="reference_id" type="text" required placeholder="INV-2026-001">
+      </div>
+      <div class="field">
+        <label for="payer_name">Payer Name</label>
+        <input id="payer_name" name="payer_name" type="text" required placeholder="Aarav Sharma">
+      </div>
+      <div class="field">
+        <label for="payer_contact">Email (for Instant Receipt) or Phone</label>
+        <input id="payer_contact" name="payer_contact" type="text" placeholder="aarav@example.com">
+      </div>
+      <div class="field">
+        <label for="amount">Amount (INR)</label>
+        <input id="amount" name="amount" type="number" step="0.01" min="1" required placeholder="500.00" inputmode="decimal">
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Generate Dynamic UPI QR</button>
+    </form>
+  {% endif %}
 </div>
+
+<section class="trust-grid" aria-label="Security and verification features">
+  <div class="trust-card">
+    <div class="trust-icon" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+    </div>
+    <div class="trust-title">Secure UPI</div>
+    <div class="trust-desc">Direct VPA transfer with encrypted settings</div>
+  </div>
+  <div class="trust-card">
+    <div class="trust-icon" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>
+    <div class="trust-title">Auto Verify</div>
+    <div class="trust-desc">Exact unique-paise bank alert matching</div>
+  </div>
+  <div class="trust-card">
+    <div class="trust-icon" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+    </div>
+    <div class="trust-title">Instant Receipt</div>
+    <div class="trust-desc">Printable &amp; emailed UTR confirmation</div>
+  </div>
+</section>
 {% endblock %}
