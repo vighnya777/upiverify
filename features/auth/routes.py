@@ -7,7 +7,7 @@ from flask import Blueprint, current_app, flash, redirect, render_template, requ
 
 from extensions import get_session
 from features.auth.service import authenticate_admin, change_admin_password
-from shared.security import admin_required, csrf_protected, get_csrf_token, rate_limit
+from shared.security import ALLOWED_ADMIN_ROLES, admin_required, csrf_protected, get_csrf_token, is_admin_session, rate_limit
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -16,7 +16,7 @@ auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 @csrf_protected
 @rate_limit(max_requests=15, window_seconds=60, scope="auth_login")
 def login():
-    if session.get("admin_username"):
+    if is_admin_session():
         return redirect(url_for("review.payments"))
 
     if request.method == "POST":
@@ -29,6 +29,10 @@ def login():
             user, err = authenticate_admin(db, identifier, password, client_ip=ip)
 
         if user:
+            if str(user.role or "").strip().lower() not in ALLOWED_ADMIN_ROLES:
+                flash("Admin privileges required to access this dashboard.", "danger")
+                return render_template("auth/login.html", csrf_token=get_csrf_token()), 403
+            session.clear()
             session.permanent = remember
             if remember:
                 current_app.permanent_session_lifetime = timedelta(days=7)

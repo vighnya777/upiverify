@@ -15,7 +15,8 @@
         </a>
         <nav class="nav-links">
           <a href="{{ url_for('orders.home') }}">Pay</a>
-          {% if session.get('admin_username') %}
+          <a href="{{ url_for('docs.api_docs') }}">API Docs</a>
+          {% if session.get('admin_username') and (session.get('admin_role', '')|lower in ('admin', 'superadmin')) %}
             <a href="{{ url_for('review.payments') }}">Dashboard</a>
             <a href="{{ url_for('settings.index') }}">Settings</a>
           {% else %}

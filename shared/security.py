@@ -140,11 +140,23 @@ def rate_limit(max_requests: int, window_seconds: int, scope: str = "upi") -> Ca
     return decorator
 
 
+ALLOWED_ADMIN_ROLES: frozenset[str] = frozenset({"admin", "superadmin"})
+
+
+def is_admin_session() -> bool:
+    return bool(
+        session.get("admin_username")
+        and str(session.get("admin_role", "")).strip().lower() in ALLOWED_ADMIN_ROLES
+    )
+
+
 def admin_required(view_fn: Callable) -> Callable:
     @wraps(view_fn)
     def wrapper(*args, **kwargs):
         if not session.get("admin_username"):
             return redirect(url_for("auth.login", next=request.path))
+        if str(session.get("admin_role", "")).strip().lower() not in ALLOWED_ADMIN_ROLES:
+            abort(403, description="Admin privileges required.")
         return view_fn(*args, **kwargs)
 
     return wrapper
