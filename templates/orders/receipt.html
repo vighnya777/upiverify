@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Receipt {{ order.receipt_number }} — UPI Auto-Verify{% endblock %}
+
+{% block content %}
+<div class="mobile-frame">
+  <div class="mobile-hero receipt-hero">
+    <div style="font-size:0.74rem;letter-spacing:0.08em;text-transform:uppercase;opacity:0.92;font-weight:700;">Payment Confirmed</div>
+    <h1 style="margin:6px 0 4px;font-size:1.5rem;">₹{{ order.unique_amount }} Paid</h1>
+    <div style="font-size:0.84rem;opacity:0.92;">{{ order.receipt_number or order.id }}</div>
+  </div>
+  <div class="mobile-body">
+    <table class="table" style="margin-bottom:1.15rem;">
+      <tbody>
+        <tr><th>Status</th><td><span class="badge badge-{{ order.status|lower }}">{{ order.status }}</span></td></tr>
+        <tr><th>Order ID</th><td>{{ order.id }}</td></tr>
+        <tr><th>Reference</th><td>{{ order.reference_id }}</td></tr>
+        <tr><th>Payer</th><td>{{ order.payer_name }}</td></tr>
+        <tr><th>Amount Paid</th><td><strong>₹{{ order.unique_amount }}</strong></td></tr>
+        <tr><th>UTR</th><td class="mono">{{ order.utr or '—' }}</td></tr>
+        <tr><th>Verified (UTC)</th><td>{{ (order.paid_at or '')[:19].replace('T', ' ') }}</td></tr>
+      </tbody>
+    </table>
+    {% if order.return_url %}
+      <a class="btn btn-primary btn-block" style="margin-bottom:0.65rem;" href="{{ order.return_url }}">Return to Application →</a>
+      <button type="button" class="btn btn-outline btn-block" onclick="window.print()">Print Receipt</button>
+    {% else %}
+      <button type="button" class="btn btn-primary btn-block" onclick="window.print()">Print Receipt</button>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

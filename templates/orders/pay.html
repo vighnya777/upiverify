@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Pay ₹{{ order.unique_amount }} — UPI Auto-Verify{% endblock %}
+
+{% block content %}
+<div id="upi-tracker"
+     class="mobile-frame"
+     data-expires-at="{{ order.expires_at }}"
+     data-status-url="{{ url_for('orders.status_json', order_id=order.id) }}"
+     data-receipt-url="{{ url_for('orders.receipt', order_id=order.id) }}">
+  <div class="mobile-hero">
+    <div style="font-weight:800;font-size:1rem;">UPI Auto-Verify</div>
+    <small style="color:#c7d2fe;">Order {{ order.id }} · Ref {{ order.reference_id }}</small>
+  </div>
+
+  <div class="mobile-body center">
+    {% if order.status == 'PENDING' %}
+      <div class="amount-value">₹{{ order.unique_amount }}</div>
+      <div class="paise-pill">Exact Paise for Auto-Verify (Base ₹{{ order.base_amount }})</div>
+
+      <div class="qr-wrap">
+        <img class="qr-img" src="{{ url_for('orders.qr', order_id=order.id) }}" alt="UPI QR">
+      </div>
+
+      <p id="upi-countdown" class="countdown">Expires in 15:00</p>
+
+      <div class="btn-row" style="margin-bottom:0.75rem;">
+        {% if upi_id %}
+          <button type="button" class="btn btn-outline btn-sm" data-copy="{{ upi_id }}">Copy UPI ID</button>
+        {% endif %}
+        <button type="button" class="btn btn-outline btn-sm" data-copy="{{ order.unique_amount }}">Copy Amount</button>
+      </div>
+
+      <a class="btn btn-primary btn-block" href="{{ order.upi_uri }}">Open UPI App to Pay ₹{{ order.unique_amount }}</a>
+
+      <hr class="sep">
+
+      <form method="POST" action="{{ url_for('orders.utr', order_id=order.id) }}" class="left">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label for="utr" style="display:block;font-size:0.84rem;font-weight:600;margin-bottom:6px;color:#475569;">
+          Enter 12-digit UTR if not auto-verified
+        </label>
+        <div class="inline-form">
+          <input id="utr" name="utr" type="text" required pattern="[A-Za-z0-9]{10,22}" placeholder="12-digit UTR">
+          <button type="submit" class="btn btn-dark">Verify</button>
+        </div>
+      </form>
+      <p class="muted" style="font-size:0.76rem;margin:0.85rem 0 0;">Waiting for payment… Do not close this screen</p>
+      <script src="{{ url_for('static', filename='js/pay.js') }}"></script>
+    {% else %}
+      <p><span class="badge badge-{{ order.status|lower }}">{{ order.status }}</span></p>
+      <p class="muted">{{ order.failure_reason or 'This order is no longer active.' }}</p>
+      <a class="btn btn-primary btn-block" href="{{ url_for('orders.home') }}">Create New Order</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

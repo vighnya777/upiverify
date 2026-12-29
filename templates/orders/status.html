@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Status {{ order.id }} — UPI Auto-Verify{% endblock %}
+
+{% block content %}
+<div class="card card-sm center">
+  <h1>Order Status</h1>
+  <p><span class="badge badge-{{ order.status|lower }}">{{ order.status }}</span></p>
+  <p>Order <strong>{{ order.id }}</strong> · ₹{{ order.unique_amount }}</p>
+  {% if order.status == 'PAID' %}
+    <a class="btn btn-primary" href="{{ url_for('orders.receipt', order_id=order.id) }}">View Receipt</a>
+  {% else %}
+    <a class="btn btn-dark" href="{{ url_for('orders.pay', order_id=order.id) }}">Back to Order</a>
+  {% endif %}
+</div>
+{% endblock %}
