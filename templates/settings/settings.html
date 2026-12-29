@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% block title %}Settings — UPI Auto-Verify{% endblock %}
+
+{% block shell %}
+<div class="admin-shell">
+  <aside class="sidebar">
+    <div>
+      <a class="brand" href="{{ url_for('review.payments') }}">
+        <span class="brand-dot"></span> UPI Auto-Verify
+      </a>
+      <nav class="sidebar-nav">
+        <a class="sidebar-link" href="{{ url_for('review.payments') }}">
+          <span class="sidebar-link-inner">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+            Payments
+          </span>
+        </a>
+        <a class="sidebar-link" href="{{ url_for('review.unmatched') }}">
+          <span class="sidebar-link-inner">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 3"/></svg>
+            Unmatched
+          </span>
+        </a>
+        <a class="sidebar-link active" href="{{ url_for('settings.index') }}">
+          <span class="sidebar-link-inner">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            Settings
+          </span>
+        </a>
+        <a class="sidebar-link" href="{{ url_for('orders.home') }}">
+          <span class="sidebar-link-inner">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            Public Checkout
+          </span>
+        </a>
+      </nav>
+    </div>
+    <div class="sidebar-footer">
+      <div style="font-weight:700;color:#0f172a;">{{ session.get('admin_name', 'Admin') }}</div>
+      <div style="color:#64748b;font-size:0.78rem;margin-bottom:0.75rem;">{{ session.get('admin_username') }}</div>
+      <form method="POST" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-outline btn-sm" style="width:100%;">Sign Out</button>
+      </form>
+    </div>
+  </aside>
+
+  <main class="admin-main">
+    <div class="header-row">
+      <div>
+        <h1 style="margin:0 0 4px;">UPI, IMAP, MailSetu &amp; Webhook Settings</h1>
+        <p class="muted" style="margin:0;font-size:0.88rem;">Gmail IMAP reads bank alerts · MailSetu sends receipts · API &amp; HMAC Webhook connect VidyaSetu.</p>
+      </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('settings.index') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="settings-grid">
+        <!-- Card 1: UPI + Gmail IMAP -->
+        <div class="card">
+          <h2 style="margin-top:0;font-size:1.15rem;">UPI &amp; Gmail IMAP Reader</h2>
+          <div class="toggle-box">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" name="is_enabled" {% if setting.is_enabled %}checked{% endif %}>
+              Enable UPI Payments &amp; Auto-Verification
+            </label>
+          </div>
+
+          <div class="field">
+            <label for="upi_id">UPI ID (VPA)</label>
+            <input id="upi_id" name="upi_id" type="text" value="{{ setting.upi_id }}" placeholder="merchant@okaxis">
+          </div>
+          <div class="field">
+            <label for="payee_name">Payee Name</label>
+            <input id="payee_name" name="payee_name" type="text" value="{{ setting.payee_name }}" placeholder="My Organization">
+          </div>
+          <div class="field">
+            <label for="imap_email">Gmail IMAP Email (Reads Bank/FamPay Alerts)</label>
+            <input id="imap_email" name="imap_email" type="email" value="{{ setting.imap_email }}" placeholder="alerts@gmail.com">
+          </div>
+          <div class="field">
+            <label for="imap_app_password">Gmail App Password (Fernet Encrypted)</label>
+            <input id="imap_app_password" name="imap_app_password" type="password" autocomplete="new-password"
+                   placeholder="{% if setting.has_app_password %}•••••••••••••••• (saved — leave blank to keep){% else %}Enter 16-character Gmail App Password{% endif %}">
+            <small class="muted">Never shown in plain text. Status: <strong>{% if setting.has_app_password %}Encrypted &amp; saved{% else %}Not set{% endif %}</strong></small>
+          </div>
+        </div>
+
+        <!-- Card 2: MailSetu Outbound Email API -->
+        <div class="card">
+          <h2 style="margin-top:0;font-size:1.15rem;">MailSetu Email Sender</h2>
+          <div class="toggle-box">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" name="mailsetu_enabled" {% if setting.mailsetu_enabled %}checked{% endif %}>
+              Enable MailSetu Receipts &amp; Late-Review Alerts
+            </label>
+          </div>
+
+          <div class="field">
+            <label for="mailsetu_base_url">MailSetu API Base URL</label>
+            <input id="mailsetu_base_url" name="mailsetu_base_url" type="url" value="{{ setting.mailsetu_base_url }}" placeholder="https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run">
+          </div>
+          <div class="field">
+            <label for="mailsetu_api_key">MailSetu API Key (Fernet Encrypted)</label>
+            <input id="mailsetu_api_key" name="mailsetu_api_key" type="password" autocomplete="new-password"
+                   placeholder="{% if setting.has_mailsetu_key %}ms_live_•••••••• (saved — leave blank to keep){% else %}ms_live_YOUR_API_KEY{% endif %}">
+            <small class="muted">Status: <strong>{% if setting.has_mailsetu_key %}Encrypted &amp; saved{% else %}Not set{% endif %}</strong></small>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="mailsetu_send_mode">Send Mode</label>
+              <select id="mailsetu_send_mode" name="mailsetu_send_mode">
+                <option value="platform" {% if setting.mailsetu_send_mode == 'platform' %}selected{% endif %}>Platform Mail</option>
+                <option value="smtp" {% if setting.mailsetu_send_mode == 'smtp' %}selected{% endif %}>Custom SMTP</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="mailsetu_smtp_id">SMTP ID (SMTP mode)</label>
+              <input id="mailsetu_smtp_id" name="mailsetu_smtp_id" type="text" value="{{ setting.mailsetu_smtp_id }}" placeholder="1">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="mailsetu_from_email">From Email</label>
+              <input id="mailsetu_from_email" name="mailsetu_from_email" type="email" value="{{ setting.mailsetu_from_email }}" placeholder="receipts@yourdomain.com">
+            </div>
+            <div class="field">
+              <label for="admin_notify_email">Admin Late-Alert Email</label>
+              <input id="admin_notify_email" name="admin_notify_email" type="email" value="{{ setting.admin_notify_email }}" placeholder="admin@yourdomain.com">
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label for="mailsetu_webhook_url">MailSetu Delivery Webhook (optional HTTPS)</label>
+            <input id="mailsetu_webhook_url" name="mailsetu_webhook_url" type="url" value="{{ setting.mailsetu_webhook_url }}" placeholder="https://yourdomain.com/hooks/mailsetu">
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3: External App Integration (VidyaSetu API Key + HMAC-SHA256 Webhook) -->
+      <div class="card" style="margin:0 0 1.35rem;max-width:none;">
+        <h2 style="margin-top:0;font-size:1.15rem;">External App Integration (VidyaSetu API &amp; HMAC-SHA256 Webhook)</h2>
+        <div class="toggle-box">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" name="webhook_enabled" {% if setting.webhook_enabled %}checked{% endif %}>
+            Send HMAC-SHA256 Signed Webhooks on Payment Events (payment.paid, payment.late, payment.rejected)
+          </label>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="api_key">External API Key (X-API-Key for POST /api/orders)</label>
+            <input id="api_key" name="api_key" type="password" autocomplete="new-password"
+                   placeholder="{% if setting.has_api_key %}•••••••••••••••• (saved — leave blank to keep){% else %}Enter strong API key for VidyaSetu{% endif %}">
+            <small class="muted">Status: <strong>{% if setting.has_api_key %}Encrypted &amp; saved{% else %}Not set{% endif %}</strong></small>
+          </div>
+          <div class="field">
+            <label for="webhook_secret">Webhook HMAC-SHA256 Signing Secret</label>
+            <input id="webhook_secret" name="webhook_secret" type="password" autocomplete="new-password"
+                   placeholder="{% if setting.has_webhook_secret %}•••••••••••••••• (saved — leave blank to keep){% else %}Enter shared HMAC signing secret{% endif %}">
+            <small class="muted">Status: <strong>{% if setting.has_webhook_secret %}Encrypted &amp; saved{% else %}Not set{% endif %}</strong></small>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label for="webhook_url">Payment Webhook Receiver URL</label>
+          <input id="webhook_url" name="webhook_url" type="url" value="{{ setting.webhook_url }}" placeholder="https://vidyasetu.in/api/upi/webhook">
+        </div>
+      </div>
+
+      <div style="margin-bottom:1.5rem;">
+        <button type="submit" class="btn btn-primary">Save All Settings</button>
+      </div>
+    </form>
+
+    <div class="settings-grid">
+      <div class="card">
+        <h2 style="margin-top:0;font-size:1.1rem;">Connection Diagnostics</h2>
+        <p class="muted" style="font-size:0.85rem;margin-top:0;">Verify Gmail IMAP, MailSetu email delivery, and HMAC-SHA256 Payment Webhook.</p>
+        <div class="btn-row" style="margin-bottom:1rem;">
+          <form method="POST" action="{{ url_for('settings.test_imap') }}" style="flex:1;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-dark" style="width:100%;">Test Gmail IMAP</button>
+          </form>
+          <form method="POST" action="{{ url_for('settings.test_webhook') }}" style="flex:1;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-outline" style="width:100%;">Test Payment Webhook</button>
+          </form>
+        </div>
+        <hr class="sep">
+        <form method="POST" action="{{ url_for('settings.test_mailsetu') }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="email" name="test_recipient" required placeholder="recipient@example.com">
+          <button type="submit" class="btn btn-primary">Test MailSetu</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-top:0;font-size:1.1rem;">Change Admin Password</h2>
+        <form method="POST" action="{{ url_for('auth.update_password') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="field">
+            <label for="current_password">Current Password</label>
+            <input id="current_password" name="current_password" type="password" required>
+          </div>
+          <div class="field">
+            <label for="new_password">New Password (min 8 chars)</label>
+            <input id="new_password" name="new_password" type="password" required minlength="8">
+          </div>
+          <button type="submit" class="btn btn-dark">Update Password</button>
+        </form>
+      </div>
+    </div>
+  </main>
+</div>
+{% endblock %}
