@@ -110,3 +110,79 @@ def test_admin_privilege_required_and_animations(test_app):
     rej_html = client.get(f"/orders/{rej_id}/receipt").get_data(as_text=True)
     assert "cross-svg" in rej_html
     assert "Payment Rejected" in rej_html
+
+
+def test_registration_and_email_verification_flow(test_app, monkeypatch):
+    import re
+    from sqlalchemy import select
+    from features.auth.service import authenticate_admin, register_user, resend_verification, verify_email_by_otp, verify_email_by_token
+    from features.auth.models import AdminUser
+
+    sent_emails: list[dict] = []
+
+    def fake_send(session, **kw):
+        sent_emails.append(kw)
+        return True, "Sent via MailSetu (accepted) test-id"
+
+    monkeypatch.setattr("features.auth.service.send_mailsetu_email", fake_send)
+
+    with get_session() as db:
+        user, msg, sent = register_user(
+            db,
+            full_name="Meera Kulkarni",
+            username="meera99",
+            email="meera@example.com",
+            password="StrongPassword123",
+            confirm_password="StrongPassword123",
+            verify_base_url="https://upiverify.test/auth/verify",
+        )
+        assert user is not None
+        assert user.is_active is False
+        assert user.role == "merchant"
+        assert sent is True
+        assert len(sent_emails) == 1
+
+        # Extract 6-digit OTP from sent email
+        m_otp = re.search(r"code is: (\d{6})", sent_emails[0]["text"])
+        assert m_otp is not None
+        otp = m_otp.group(1)
+
+        # Unverified user cannot log in
+        u_bad, err_bad = authenticate_admin(db, "meera99", "StrongPassword123")
+        assert u_bad is None
+        assert "verify your email" in (err_bad or "").lower()
+
+        # Wrong OTP rejected
+        ok_wrong, _ = verify_email_by_otp(db, "meera@example.com", "000000")
+        assert ok_wrong is False
+
+        # Right OTP activates account
+        ok_good, _ = verify_email_by_otp(db, "meera@example.com", otp)
+        assert ok_good is True
+
+        refreshed = db.execute(select(AdminUser).where(AdminUser.username == "meera99")).scalar_one()
+        assert refreshed.is_active is True
+
+        # Now verified user authenticates, but role="merchant" still cannot access /admin/*
+        u_ok, err_ok = authenticate_admin(db, "meera99", "StrongPassword123")
+        assert u_ok is not None and err_ok is None
+        assert u_ok.role == "merchant"
+
+        # Register second user and verify by clickable token link
+        user2, _, sent2 = register_user(
+            db,
+            full_name="Rohan Desai",
+            username="rohan42",
+            email="rohan@example.com",
+            password="StrongPassword123",
+            confirm_password="StrongPassword123",
+            verify_base_url="https://upiverify.test/auth/verify",
+        )
+        assert user2 is not None and sent2 is True
+        m_tok = re.search(r"token=([A-Za-z0-9_\-]+)", sent_emails[1]["text"])
+        assert m_tok is not None
+        ok_tok, _ = verify_email_by_token(db, m_tok.group(1))
+        assert ok_tok is True
+        # Reusing token fails
+        ok_reuse, _ = verify_email_by_token(db, m_tok.group(1))
+        assert ok_reuse is False

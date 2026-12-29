@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Verify Email — UPI Auto-Verify{% endblock %}
+
+{% block shell %}
+<div class="login-shell">
+  <section class="login-brand">
+    <div>
+      <div class="brand" style="margin-bottom:2rem;">
+        <span class="brand-dot"></span> UPI Auto-Verify
+      </div>
+      <h1>Verify Your Email Address</h1>
+      <p>
+        Enter the 6-digit OTP we sent via MailSetu, or click the verification link inside your email.
+        Codes expire after 15 minutes for security.
+      </p>
+    </div>
+    <div class="trust-pills">
+      <span class="trust-pill">15-Min OTP Expiry</span>
+      <span class="trust-pill">5-Attempt Limit</span>
+      <span class="trust-pill">One-Time Link</span>
+    </div>
+  </section>
+
+  <section class="login-panel">
+    <h2 style="margin:0 0 0.25rem;font-size:1.5rem;">Enter verification code</h2>
+    <p class="muted" style="margin:0 0 1.35rem;font-size:0.9rem;">Check your inbox and spam folder</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('auth.verify') }}" style="margin-bottom:1rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="field">
+        <label for="email">Email Address</label>
+        <input id="email" name="email" type="email" required value="{{ email }}" placeholder="you@example.com">
+      </div>
+
+      <div class="field">
+        <label for="otp">6-Digit OTP Code</label>
+        <input id="otp" name="otp" type="text" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric" placeholder="123456" class="mono" style="letter-spacing:0.25em;font-size:1.15rem;text-align:center;">
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block">Verify Email</button>
+    </form>
+
+    <form method="POST" action="{{ url_for('auth.resend') }}" class="inline-form" style="margin-bottom:0.75rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="email" name="email" required value="{{ email }}" placeholder="Resend to email">
+      <button type="submit" class="btn btn-outline btn-sm">Resend OTP</button>
+    </form>
+
+    <p class="center muted" style="font-size:0.86rem;margin-top:0.85rem;">
+      <a href="{{ url_for('auth.login') }}" class="link">← Back to Sign In</a>
+    </p>
+  </section>
+</div>
+{% endblock %}
