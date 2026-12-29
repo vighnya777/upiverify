@@ -8,6 +8,7 @@ from flask import Flask, jsonify
 from config import Config, normalize_database_url
 from extensions import create_tables, get_session, init_db
 from features.auth.routes import auth_bp
+from features.docs.routes import docs_bp
 from features.auth.service import ensure_default_admin
 from features.orders.routes import orders_bp
 from features.poller.service import start_web_poller_if_enabled
@@ -40,6 +41,7 @@ def create_app(database_url: str | None = None) -> Flask:
     app.register_blueprint(orders_bp)
     app.register_blueprint(review_bp)
     app.register_blueprint(webhook_bp)
+    app.register_blueprint(docs_bp)
 
     @app.route("/healthz")
     def healthz():
