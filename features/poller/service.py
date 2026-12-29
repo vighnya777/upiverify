@@ -1,10 +1,11 @@
-"""Gmail IMAP poller (every 10s, INBOX + Spam) and exact amount + unused UTR matcher."""
+"""Payment alert poller: MailSetu HTTPS REST reader (primary for Render) with Gmail IMAP fallback."""
 
 from __future__ import annotations
 
 import email
 import imaplib
 import logging
+import os
 import re
 import time
 from datetime import datetime
@@ -18,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from extensions import get_session, utcnow
-from features.mail.service import send_late_notice_email
+from features.mail.service import fetch_mailsetu_inbox, send_late_notice_email
 from features.orders.models import PaymentOrder
 from features.orders.service import as_utc, mark_order_paid, to_money
 from features.poller.models import EmailCredit
@@ -26,7 +27,7 @@ from features.poller.parser import parse_credit_email
 from features.settings.models import UpiSetting
 from features.webhook.service import dispatch_payment_webhook
 from shared.audit import log_audit
-from shared.security import decrypt_secret, is_allowed_sender_domain
+from shared.security import ALLOWED_SENDER_DOMAINS, decrypt_secret, is_allowed_sender_domain
 
 logger = logging.getLogger("upiverify.poller")
 
@@ -52,6 +53,15 @@ def process_credit_email(
     ts = as_utc(now or utcnow())
     clean_amt = to_money(amount)
     clean_utr = utr.strip().upper()
+    clean_uid = str(message_uid).strip()
+
+    # Deduplicate by (mailbox, uid)
+    if clean_uid and session.execute(
+        select(EmailCredit.id).where(
+            and_(EmailCredit.mailbox == mailbox, EmailCredit.message_uid == clean_uid)
+        )
+    ).first():
+        return {"status": "duplicate_uid", "uid": clean_uid, "mailbox": mailbox}
 
     if session.execute(select(EmailCredit).where(EmailCredit.utr == clean_utr)).scalar_one_or_none():
         log_audit(session, "DUPLICATE_EMAIL_UTR_IGNORED", metadata={"utr": clean_utr, "amount": f"{clean_amt:.2f}"})
@@ -63,7 +73,7 @@ def process_credit_email(
         return {"status": "duplicate_utr", "utr": clean_utr}
 
     credit = EmailCredit(
-        message_uid=str(message_uid),
+        message_uid=clean_uid,
         mailbox=mailbox,
         sender_email=sender_email,
         sender_domain=sender_domain,
@@ -149,6 +159,77 @@ def process_credit_email(
     return {"status": "unmatched", "utr": clean_utr}
 
 
+def _parse_iso_dt(value: Optional[str]) -> Optional[datetime]:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except Exception:
+        try:
+            return parsedate_to_datetime(str(value))
+        except Exception:
+            return None
+
+
+def _poll_via_mailsetu() -> int:
+    with get_session() as db:
+        ok, result = fetch_mailsetu_inbox(
+            db,
+            folders="INBOX,[Gmail]/Spam",
+            unseen_only=False,
+            from_contains=",".join(sorted(ALLOWED_SENDER_DOMAINS)),
+            limit=25,
+        )
+        if not ok or not isinstance(result, dict):
+            logger.warning("MailSetu inbox poll failed: %s", result)
+            return 0
+
+        messages = result.get("messages") or []
+        processed = 0
+        for msg in messages:
+            uid = str(msg.get("uid", "")).strip()
+            mailbox = str(msg.get("mailbox", "INBOX")).strip() or "INBOX"
+            sender_email = str(msg.get("from_email", "")).strip().lower()
+            domain = str(msg.get("from_domain", "")).strip().lower()
+            if not domain and "@" in sender_email:
+                domain = sender_email.split("@")[-1]
+            if not is_allowed_sender_domain(domain):
+                continue
+
+            # Skip already seen (mailbox, uid) before parsing
+            if uid and db.execute(
+                select(EmailCredit.id).where(
+                    and_(EmailCredit.mailbox == mailbox, EmailCredit.message_uid == uid)
+                )
+            ).first():
+                continue
+
+            subject = str(msg.get("subject", ""))
+            body = str(msg.get("text_body", ""))
+            parsed = parse_credit_email(subject, body)
+            if not parsed:
+                continue
+
+            amount, utr = parsed
+            received_at = _parse_iso_dt(msg.get("date"))
+            res = process_credit_email(
+                db,
+                message_uid=uid,
+                mailbox=mailbox,
+                sender_email=sender_email,
+                sender_domain=domain,
+                subject=subject,
+                amount=amount,
+                utr=utr,
+                received_at=received_at,
+                raw_snippet=body[:400],
+            )
+            if res.get("status") not in ("duplicate_uid",):
+                processed += 1
+                logger.info("MailSetu [%s] uid=%s -> %s", mailbox, uid, res)
+        return processed
+
+
 def _decode_hdr(value: Optional[str]) -> str:
     if not value:
         return ""
@@ -197,12 +278,7 @@ def _handle_raw(mailbox: str, uid: str, raw: bytes) -> Optional[dict]:
         return None
 
     amount, utr = parsed
-    received_at = None
-    if msg.get("Date"):
-        try:
-            received_at = parsedate_to_datetime(msg.get("Date"))
-        except Exception:
-            received_at = None
+    received_at = _parse_iso_dt(msg.get("Date"))
 
     with get_session() as db:
         return process_credit_email(
@@ -222,10 +298,23 @@ def _handle_raw(mailbox: str, uid: str, raw: bytes) -> Optional[dict]:
 def poll_once() -> int:
     with get_session() as db:
         st = db.get(UpiSetting, 1)
-        if not st or not st.is_enabled or not st.imap_email or not st.imap_app_password_enc:
+        if not st or not st.is_enabled:
             return 0
+        has_mailsetu_reader = bool(
+            (st.mailsetu_api_key_enc or os.environ.get("MAILSETU_API_KEY", "").strip())
+            and (st.mailsetu_smtp_id or os.environ.get("MAILSETU_SMTP_ID", "").strip().isdigit())
+        )
         imap_email = st.imap_email
-        imap_password = decrypt_secret(st.imap_app_password_enc)
+        imap_password_enc = st.imap_app_password_enc
+
+    # Primary reader: MailSetu HTTPS IMAP-to-REST (works on Render where port 993 is blocked)
+    if has_mailsetu_reader:
+        return _poll_via_mailsetu()
+
+    # Fallback reader: direct Gmail IMAP SSL (for local/VPS environments)
+    if not imap_email or not imap_password_enc:
+        return 0
+    imap_password = decrypt_secret(imap_password_enc)
 
     processed = 0
     conn: Optional[imaplib.IMAP4_SSL] = None
@@ -268,7 +357,7 @@ def poll_once() -> int:
 
 
 def run_forever(interval_seconds: int = 10) -> None:
-    logger.info("Starting Gmail IMAP poller (every %ss)...", interval_seconds)
+    logger.info("Starting UPI payment alert poller (every %ss, MailSetu REST primary)...", interval_seconds)
     while True:
         poll_once()
         time.sleep(interval_seconds)
