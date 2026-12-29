@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import os
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 
 def normalize_database_url(url: str) -> str:
-    if url.startswith("postgres://"):
-        return "postgresql://" + url[len("postgres://") :]
-    return url
+    raw = (url or "").strip()
+    if raw.startswith("postgres://"):
+        raw = "postgresql://" + raw[len("postgres://") :]
+    if raw.startswith("postgresql://"):
+        parsed = urlparse(raw)
+        params = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k.lower() != "channel_binding"]
+        if "neon.tech" in (parsed.hostname or "").lower() and not any(k.lower() == "sslmode" for k, _ in params):
+            params.append(("sslmode", "require"))
+        return urlunparse(parsed._replace(query=urlencode(params)))
+    return raw
 
 
 class Config:
