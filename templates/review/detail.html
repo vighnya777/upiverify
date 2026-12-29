@@ -2,12 +2,24 @@
 {% block title %}Order {{ order.id }} — Review — UPI Auto-Verify{% endblock %}
 
 {% block shell %}
+<div class="mobile-topbar">
+  <a class="brand" href="{{ url_for('review.payments') }}">
+    <span class="brand-dot"></span> UPI Auto-Verify
+  </a>
+  <button type="button" id="nav-toggle" class="hamburger-btn" aria-label="Open menu" aria-expanded="false" aria-controls="admin-sidebar">
+    <span></span><span></span><span></span>
+  </button>
+</div>
+<div id="drawer-backdrop" class="drawer-backdrop"></div>
 <div class="admin-shell">
-  <aside class="sidebar">
+  <aside id="admin-sidebar" class="sidebar">
     <div>
-      <a class="brand" href="{{ url_for('review.payments') }}">
-        <span class="brand-dot"></span> UPI Auto-Verify
-      </a>
+      <div class="sidebar-head">
+        <a class="brand" href="{{ url_for('review.payments') }}">
+          <span class="brand-dot"></span> UPI Auto-Verify
+        </a>
+        <button type="button" id="nav-close" class="drawer-close" aria-label="Close menu">&times;</button>
+      </div>
       <nav class="sidebar-nav">
         <a class="sidebar-link active" href="{{ url_for('review.payments') }}">
           <span class="sidebar-link-inner">
@@ -31,6 +43,12 @@
           <span class="sidebar-link-inner">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             Public Checkout
+          </span>
+        </a>
+        <a class="sidebar-link" href="{{ url_for('docs.api_docs') }}">
+          <span class="sidebar-link-inner">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            API Docs
           </span>
         </a>
       </nav>
@@ -122,4 +140,5 @@
     </div>
   </main>
 </div>
+<script src="{{ url_for('static', filename='js/nav.js') }}"></script>
 {% endblock %}
