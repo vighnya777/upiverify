@@ -187,3 +187,60 @@ def test_public_api_docs_list_idempotency_and_cancel(test_app):
 
     c2 = client.post(f"/api/orders/{oid}/cancel", headers=hdrs)
     assert c2.status_code == 409
+
+
+def test_self_service_user_api_key_lifecycle(test_app, monkeypatch):
+    from features.auth.service import register_user, verify_email_by_otp
+    from features.portal.service import create_user_api_key, revoke_user_api_key
+    import re
+
+    sent = []
+    monkeypatch.setattr("features.auth.service.send_mailsetu_email", lambda s, **kw: (sent.append(kw) or True, "ok"))
+
+    with get_session() as db:
+        update_settings(
+            db,
+            upi_id="merchant@okaxis",
+            payee_name="Demo",
+            imap_email="",
+            imap_app_password_plain="",
+            is_enabled=True,
+            admin_username="admin",
+        )
+        u, _, _ = register_user(
+            db,
+            full_name="Dev User",
+            username="devuser1",
+            email="devuser1@example.com",
+            password="Password123!",
+            confirm_password="Password123!",
+            verify_base_url="https://upiverify.test/auth/verify",
+        )
+        otp = re.search(r"code is: (\d{6})", sent[0]["text"]).group(1)
+        ok, _ = verify_email_by_otp(db, "devuser1@example.com", otp)
+        assert ok is True
+        plaintext, rec, _ = create_user_api_key(db, username="devuser1", name="My Shop")
+        assert plaintext and plaintext.startswith("uv_live_")
+        key_id = rec.id
+
+    client = test_app.test_client()
+    # User's self-service API key works for POST /api/orders
+    r = client.post(
+        "/api/orders",
+        headers={"X-API-Key": plaintext},
+        json={"reference_id": "DEV-ORD-1", "payer_name": "Payer", "amount": "12.00"},
+    )
+    assert r.status_code == 201
+    assert r.get_json()["order_id"].startswith("UPI")
+
+    # Revoking key immediately blocks API calls
+    with get_session() as db:
+        ok_rev, _ = revoke_user_api_key(db, username="devuser1", key_id=key_id)
+        assert ok_rev is True
+
+    r2 = client.post(
+        "/api/orders",
+        headers={"X-API-Key": plaintext},
+        json={"reference_id": "DEV-ORD-2", "payer_name": "Payer", "amount": "12.00"},
+    )
+    assert r2.status_code == 401

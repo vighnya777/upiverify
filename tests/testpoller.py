@@ -141,3 +141,41 @@ def test_fampay_phrases_and_diagnostics(test_app, monkeypatch):
     assert data["ok"] is True
     assert data["fetched"] == 1
     assert data["items"][0]["reason"] == "NO_UTR"
+
+
+def test_admin_settings_poll_route(test_app, monkeypatch):
+    client = test_app.test_client()
+    with client.session_transaction() as sess:
+        sess["admin_username"] = "admin"
+        sess["admin_role"] = "superadmin"
+        sess["_csrf_token"] = "csrf-ok"
+
+    monkeypatch.setattr(
+        "features.settings.routes.poll_once_detailed",
+        lambda preview_only=False: {
+            "ok": True,
+            "source": "mailsetu",
+            "folders_checked": ["INBOX"],
+            "fetched": 1,
+            "processed": 0,
+            "matched": 0,
+            "items": [
+                {
+                    "uid": "10",
+                    "mailbox": "INBOX",
+                    "from_email": "no-reply@famapp.in",
+                    "subject": "Received Rs. 1.00",
+                    "amount": "1.00",
+                    "utr": "FMPIB1234567890",
+                    "status": "seen",
+                    "reason": "ALREADY_PROCESSED",
+                }
+            ],
+            "error": "",
+        },
+    )
+    resp = client.post("/admin/settings/poll", data={"csrf_token": "csrf-ok"})
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert "FamPay Email Reader Diagnostics" in html
+    assert "FMPIB1234567890" in html

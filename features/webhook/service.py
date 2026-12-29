@@ -40,12 +40,12 @@ def verify_api_key(session: Session, provided_key: Optional[str]) -> bool:
     if not key:
         return False
     setting = session.get(UpiSetting, 1)
-    if not setting or not setting.api_key_enc:
-        return False
-    stored = decrypt_secret(setting.api_key_enc)
-    if not stored:
-        return False
-    return hmac.compare_digest(stored, key)
+    if setting and setting.api_key_enc:
+        stored = decrypt_secret(setting.api_key_enc)
+        if stored and hmac.compare_digest(stored, key):
+            return True
+    from features.portal.service import verify_user_api_key
+    return verify_user_api_key(session, key)
 
 
 def dispatch_payment_webhook(
