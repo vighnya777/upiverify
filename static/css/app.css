@@ -243,17 +243,20 @@ input:focus, select:focus { border-color: var(--cobalt); box-shadow: 0 0 0 3px r
   }
   .sidebar > div:first-child { width: 100%; min-width: 0; }
   .sidebar-nav {
+    display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     margin-top: 0.65rem;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    gap: 5px;
+    gap: 6px;
     padding-bottom: 2px;
   }
-  .sidebar-nav::-webkit-scrollbar { display: none; }
-  .sidebar-link { padding: 7px 9px; font-size: 0.8rem; flex: 1 1 auto; justify-content: center; min-width: 0; }
-  .sidebar-link-inner { gap: 5px; }
+  .sidebar-link {
+    padding: 7px 10px;
+    font-size: 0.82rem;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .sidebar-link-inner { gap: 6px; }
   .sidebar-link .icon { width: 15px; height: 15px; }
   .sidebar-link:hover { transform: none; }
   .sidebar-footer {
