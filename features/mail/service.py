@@ -1,10 +1,12 @@
-"""MailSetu REST email service for transactional receipts, late-review notices, and test emails."""
+"""MailSetu REST email service: outbound transactional emails and HTTPS IMAP-to-REST inbox reader."""
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Optional
 from sqlalchemy.orm import Session
@@ -12,14 +14,118 @@ from sqlalchemy.orm import Session
 from features.orders.models import PaymentOrder
 from features.settings.models import UpiSetting
 from shared.audit import log_audit
-from shared.security import decrypt_secret
+from shared.security import ALLOWED_SENDER_DOMAINS, decrypt_secret
 
 DEFAULT_MAILSETU_BASE_URL = "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run"
+DEFAULT_INBOX_FOLDERS = "INBOX,[Gmail]/Spam"
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def is_valid_email(value: Optional[str]) -> bool:
     return bool(value and EMAIL_REGEX.match(value.strip()))
+
+
+def _resolve_mailsetu_config(session: Session) -> tuple[str, str, Optional[int], Optional[UpiSetting]]:
+    setting = session.get(UpiSetting, 1)
+    base_url = (
+        (setting.mailsetu_base_url if setting and setting.mailsetu_base_url else "")
+        or os.environ.get("MAILSETU_BASE_URL", "")
+        or DEFAULT_MAILSETU_BASE_URL
+    ).strip().rstrip("/")
+
+    api_key = ""
+    if setting and setting.mailsetu_api_key_enc:
+        api_key = decrypt_secret(setting.mailsetu_api_key_enc)
+    if not api_key:
+        api_key = os.environ.get("MAILSETU_API_KEY", "").strip()
+
+    smtp_id: Optional[int] = None
+    if setting and setting.mailsetu_smtp_id:
+        smtp_id = int(setting.mailsetu_smtp_id)
+    else:
+        raw_env_id = os.environ.get("MAILSETU_SMTP_ID", "").strip()
+        if raw_env_id.isdigit():
+            smtp_id = int(raw_env_id)
+
+    return base_url, api_key, smtp_id, setting
+
+
+def fetch_mailsetu_inbox(
+    session: Session,
+    *,
+    folders: str = DEFAULT_INBOX_FOLDERS,
+    unseen_only: bool = False,
+    from_contains: Optional[str] = None,
+    limit: int = 25,
+    timeout: int = 15,
+) -> tuple[bool, dict | str]:
+    """Read incoming emails over HTTPS via MailSetu GET /v1/emails/inbox."""
+    base_url, api_key, smtp_id, _ = _resolve_mailsetu_config(session)
+    if not api_key:
+        return False, "MailSetu API key is not configured."
+    if not smtp_id:
+        return False, "MailSetu SMTP ID is required to read inbox via MailSetu REST."
+
+    safe_limit = max(1, min(int(limit), 100))
+    params: dict[str, str] = {
+        "smtp_id": str(smtp_id),
+        "folders": (folders or DEFAULT_INBOX_FOLDERS).strip(),
+        "unseen_only": "true" if unseen_only else "false",
+        "limit": str(safe_limit),
+    }
+    sender_filter = (
+        from_contains
+        if from_contains is not None
+        else ",".join(sorted(ALLOWED_SENDER_DOMAINS))
+    ).strip()
+    if sender_filter:
+        params["from_contains"] = sender_filter
+
+    query = urllib.parse.urlencode(params)
+    endpoint = f"{base_url}/v1/emails/inbox?{query}"
+    req = urllib.request.Request(
+        endpoint,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Accept": "application/json",
+            "User-Agent": "UPIAutoVerify-MailSetu/1.0",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            data = json.loads(raw) if raw else {}
+            return True, data
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")[:300]
+        return False, f"MailSetu inbox HTTP {exc.code}: {body or exc.reason}"
+    except Exception as exc:
+        return False, f"MailSetu inbox request failed: {exc}"
+
+
+def check_mailsetu_inbox(session: Session, *, admin_username: str) -> tuple[bool, str]:
+    ok, result = fetch_mailsetu_inbox(session, limit=5, unseen_only=False)
+    if ok and isinstance(result, dict):
+        folders = result.get("folders_checked") or []
+        count = result.get("count", len(result.get("messages") or []))
+        log_audit(
+            session,
+            "MAILSETU_INBOX_TEST_OK",
+            actor_type="ADMIN",
+            actor_id=admin_username,
+            metadata={"folders": folders, "count": count},
+        )
+        folder_txt = ", ".join(folders) if folders else DEFAULT_INBOX_FOLDERS
+        return True, f"MailSetu Inbox connected! Checked: {folder_txt} ({count} matching message(s))."
+    log_audit(
+        session,
+        "MAILSETU_INBOX_TEST_FAILED",
+        actor_type="ADMIN",
+        actor_id=admin_username,
+        metadata={"error": str(result)},
+    )
+    return False, str(result)
 
 
 def send_mailsetu_email(
@@ -38,15 +144,10 @@ def send_mailsetu_email(
     if not recipients:
         return False, "No valid recipient email address provided."
 
-    setting = session.get(UpiSetting, 1)
-    if not setting or not setting.mailsetu_enabled or not setting.mailsetu_api_key_enc:
+    base_url, api_key, smtp_id, setting = _resolve_mailsetu_config(session)
+    if not setting or not setting.mailsetu_enabled or not api_key:
         return False, "MailSetu is disabled or API key is not configured."
 
-    api_key = decrypt_secret(setting.mailsetu_api_key_enc)
-    if not api_key:
-        return False, "Failed to decrypt MailSetu API key."
-
-    base_url = (setting.mailsetu_base_url or DEFAULT_MAILSETU_BASE_URL).strip().rstrip("/")
     send_mode = (setting.mailsetu_send_mode or "platform").strip().lower()
     if send_mode not in ("platform", "smtp"):
         send_mode = "platform"
@@ -59,11 +160,11 @@ def send_mailsetu_email(
         "text": text,
     }
     if send_mode == "smtp":
-        if not setting.mailsetu_smtp_id:
+        if not smtp_id:
             return False, "MailSetu SMTP mode requires an SMTP ID."
         if not is_valid_email(setting.mailsetu_from_email):
             return False, "MailSetu SMTP mode requires a valid From email address."
-        payload["smtp_id"] = int(setting.mailsetu_smtp_id)
+        payload["smtp_id"] = int(smtp_id)
         payload["from"] = setting.mailsetu_from_email.strip()
     elif is_valid_email(setting.mailsetu_from_email):
         payload["from"] = setting.mailsetu_from_email.strip()
@@ -141,7 +242,7 @@ def send_receipt_email(
         return False, "Payer contact is not an email address."
 
     setting = session.get(UpiSetting, 1)
-    payee = (setting.payee_name if setting and setting.payee_name else "UPI Auto-Verify")
+    payee = setting.payee_name if setting and setting.payee_name else "UPI Auto-Verify"
     receipt = order.receipt_number or f"RCPT-{order.id}"
     amount = f"{order.unique_amount:.2f}"
     utr = order.utr or "—"
