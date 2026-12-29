@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Order {{ order.id }} — Review — UPI Auto-Verify{% endblock %}
+
+{% block shell %}
+<div class="admin-shell">
+  <aside class="sidebar">
+    <div>
+      <a class="brand" href="{{ url_for('review.payments') }}">
+        <span class="brand-dot"></span> UPI Auto-Verify
+      </a>
+      <nav class="sidebar-nav">
+        <a class="sidebar-link active" href="{{ url_for('review.payments') }}">
+          <span class="sidebar-link-inner">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+            Payments
+          </span>
+        </a>
+        <a class="sidebar-link" href="{{ url_for('review.unmatched') }}">
+          <span class="sidebar-link-inner">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 3"/></svg>
+            Unmatched
+          </span>
+        </a>
+        <a class="sidebar-link" href="{{ url_for('settings.index') }}">
+          <span class="sidebar-link-inner">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            Settings
+          </span>
+        </a>
+        <a class="sidebar-link" href="{{ url_for('orders.home') }}">
+          <span class="sidebar-link-inner">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            Public Checkout
+          </span>
+        </a>
+      </nav>
+    </div>
+    <div class="sidebar-footer">
+      <div style="font-weight:700;color:#0f172a;">{{ session.get('admin_name', 'Admin') }}</div>
+      <div class="muted" style="font-size:0.78rem;margin-bottom:0.75rem;">{{ session.get('admin_username') }}</div>
+      <form method="POST" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-outline btn-sm" style="width:100%;">Sign Out</button>
+      </form>
+    </div>
+  </aside>
+
+  <main class="admin-main">
+    <div class="card card-md" style="margin:0;">
+      <a href="{{ url_for('review.payments') }}" class="link">← Back to Payments</a>
+      <div class="header-row" style="margin-top:0.75rem;">
+        <h1 style="margin:0;">Order {{ order.id }}</h1>
+        <span class="badge badge-{{ order.status|lower }}">{{ order.status }}</span>
+      </div>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endwith %}
+
+      <div class="table-wrap" style="margin-bottom:1.15rem;">
+        <table class="table">
+          <tbody>
+            <tr><th>Reference</th><td>{{ order.reference_id }}</td></tr>
+            <tr><th>Payer</th><td>{{ order.payer_name }} {% if order.payer_contact %}({{ order.payer_contact }}){% endif %}</td></tr>
+            <tr><th>Base / Unique Amount</th><td>₹{{ order.base_amount }} / <strong>₹{{ order.unique_amount }}</strong></td></tr>
+            <tr><th>UTR</th><td class="mono">{{ order.utr or '—' }}</td></tr>
+            <tr><th>Receipt</th><td>{{ order.receipt_number or '—' }}</td></tr>
+            <tr><th>Return URL</th><td class="mono"><small>{{ order.return_url or '—' }}</small></td></tr>
+            <tr><th>Expires At</th><td>{{ order.expires_at }}</td></tr>
+            <tr><th>Notes</th><td>{{ order.failure_reason or '—' }}</td></tr>
+            <tr><th>Reviewed By</th><td>{{ order.reviewed_by or '—' }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      {% if order.status == 'LATE_PAID' %}
+        <div class="btn-row" style="margin:1rem 0;">
+          <form method="POST" action="{{ url_for('review.approve', order_id=order.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-approve">Approve Late Payment</button>
+          </form>
+          <form method="POST" action="{{ url_for('review.reject', order_id=order.id) }}" class="inline-form" style="flex:1;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="text" name="reason" placeholder="Rejection reason (optional)">
+            <button type="submit" class="btn btn-danger">Reject</button>
+          </form>
+        </div>
+      {% elif order.status == 'PAID' %}
+        <div class="btn-row" style="margin:1rem 0;max-width:680px;">
+          <a href="{{ url_for('orders.receipt', order_id=order.id) }}" class="btn btn-outline">Open Printable Receipt</a>
+          <form method="POST" action="{{ url_for('review.resend_receipt', order_id=order.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-primary">Resend Receipt via MailSetu</button>
+          </form>
+          <form method="POST" action="{{ url_for('review.resend_webhook', order_id=order.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-dark">Resend Webhook</button>
+          </form>
+        </div>
+      {% endif %}
+
+      <h2 style="margin-top:1.5rem;">Immutable Audit Log</h2>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Time (UTC)</th><th>Action</th><th>Actor</th><th>Details</th></tr></thead>
+          <tbody>
+            {% for log in audit_logs %}
+            <tr>
+              <td class="nowrap"><small>{{ log.created_at[:19].replace('T', ' ') }}</small></td>
+              <td><strong>{{ log.action }}</strong></td>
+              <td>{{ log.actor }}</td>
+              <td class="mono"><small>{{ log.metadata }}</small></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="center muted">No audit logs.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+{% endblock %}
