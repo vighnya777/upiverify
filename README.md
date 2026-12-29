@@ -1,10 +1,11 @@
 # Standalone Flask UPI Auto-Verify
 
-Free, self-hosted UPI auto payment detection system deployed separately on Render (no payment gateway, no app installation, no VidyaSetu dependency), styled with the **Arctic Glass & Cobalt-Cyan Aurora** theme, integrated with **MailSetu** for transactional emails, and ready for microservice integration via **X-API-Key** + **HMAC-SHA256 Payment Webhooks**.
+Free, self-hosted UPI auto payment detection system deployed separately on Render (no payment gateway, no app installation, no VidyaSetu dependency), styled with the **Arctic Glass & Cobalt-Cyan Aurora** theme, integrated with **MailSetu** for both **HTTPS REST inbox reading** and transactional email sending, and ready for microservice integration via **X-API-Key** + **HMAC-SHA256 Payment Webhooks**.
 
-## Email Architecture
-- **Reading Bank / FamPay Credit Alerts**: Handled by the 10-second **Gmail IMAP** poller (`worker.py` + `features/poller/`) scanning `INBOX` and `[Gmail]/Spam` with strict bank/FamPay sender domain whitelisting.
-- **Sending Transactional Emails**: Handled by **MailSetu** (`features/mail/service.py`) via `POST /v1/emails/send` (supports both `platform` and `smtp` modes with Fernet-encrypted API key). Automatically sends payment receipt emails on `PAID`, late-review/rejection notices, and supports live admin test emails and one-click receipt resends.
+## Email Architecture (Render-Ready)
+- **Reading Bank / FamPay Credit Alerts (Primary)**: Uses **MailSetu's IMAP-to-REST API** (`GET {MAILSETU_BASE_URL}/v1/emails/inbox`) over HTTPS via `features/mail/service.py` and `features/poller/service.py`, so it works cleanly on Render where outbound IMAP port `993` is blocked. Supports `MAILSETU_BASE_URL`, `MAILSETU_API_KEY`, and `MAILSETU_SMTP_ID` from encrypted DB settings or environment variable fallbacks. Queries with `unseen_only=false` (`BODY.PEEK[]`, read-only) and deduplicates by `(mailbox, uid)` and UTR in the database.
+- **Direct Gmail IMAP (Optional Fallback)**: If MailSetu API key or `smtp_id` is not configured, the poller falls back to direct `imaplib.IMAP4_SSL` scanning `INBOX` and `[Gmail]/Spam` with strict bank/FamPay sender domain whitelisting.
+- **Sending Transactional Emails**: Handled by **MailSetu** (`POST /v1/emails/send`) in `platform` or `smtp` mode with Fernet-encrypted API key storage. Automatically sends payment receipt emails on `PAID`, late-review/rejection notices, and supports live admin test emails and one-click receipt resends.
 
 ## VidyaSetu / External App Integration (API + HMAC-SHA256 Webhook)
 1. In `/admin/settings`, save your **External API Key** (`X-API-Key`), **Webhook HMAC-SHA256 Signing Secret**, and **Payment Webhook Receiver URL** (e.g. `https://vidyasetu.in/api/upi/webhook`), then enable webhooks.
@@ -31,48 +32,40 @@ export UPI_ENCRYPTION_KEY="$(python -c 'from cryptography.fernet import Fernet; 
 export ADMIN_USERNAME="admin"
 export ADMIN_PASSWORD="your-strong-password"
 
+# Optional MailSetu env fallbacks (can also be configured in /admin/settings)
+export MAILSETU_BASE_URL="https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run"
+export MAILSETU_API_KEY="your-mailsetu-api-key"
+export MAILSETU_SMTP_ID="1"
+
 python app.py        # Web app on http://localhost:5000
-python worker.py     # Gmail IMAP poller (every 10 seconds)
+python worker.py     # MailSetu REST / IMAP poller (every 10 seconds)
 ```
 
 ## Deploy on Render
 1. Push this repository to GitHub.
 2. In Render Dashboard, click **New → Blueprint** and select this repo (`render.yaml` provisions the Web Service, Background Worker, and PostgreSQL database automatically).
-3. Set `ADMIN_PASSWORD` when prompted, then sign in at `/auth/login` and configure UPI, Gmail IMAP, MailSetu, and API/Webhook settings at `/admin/settings`.
+3. Recommended Start Command for production: `gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --threads 4`.
+4. Set `ADMIN_PASSWORD` (and optionally `MAILSETU_BASE_URL`, `MAILSETU_API_KEY`, `MAILSETU_SMTP_ID`) in Render Environment Variables.
+5. Sign in at `/auth/login`, open `/admin/settings`, click **Test MailSetu Inbox** to verify HTTPS inbox reading, and enable UPI payments.
 
 ## Run Tests
 ```bash
 pytest -v tests
 ```
 
-## Separate Git Commits
+## Push MailSetu REST Reader Update
 ```bash
-git add config.py extensions.py shared/ app.py requirements.txt Procfile render.yaml pytest.ini templates/base.html static/
-git commit -m "feat(core): add standalone Flask app and Render config" -m "Bootstrap SQLAlchemy database, Fernet encryption, CSRF, rate limiting, sender whitelist, audit log, Arctic Glass UI stylesheet, and Render web/worker deployment files."
+git add features/mail/service.py
+git commit -m "feat(mail): add MailSetu REST inbox reader" -m "Add GET /v1/emails/inbox HTTPS reader with env var fallbacks (MAILSETU_BASE_URL, MAILSETU_API_KEY, MAILSETU_SMTP_ID) and check_mailsetu_inbox diagnostic helper."
 
-git add features/auth/ templates/auth/
-git commit -m "feat(auth): add admin login and session protection" -m "Add hashed admin user bootstrap, username/email login, 5-attempt lockout, 7-day remember session, password visibility toggle, password change, and admin_required guard."
+git add features/poller/service.py
+git commit -m "feat(poller): switch poller to MailSetu REST reader" -m "Use MailSetu IMAP-to-REST API as primary email reader for Render compatibility, keeping direct Gmail IMAP as fallback, with (mailbox, uid) and UTR deduplication."
 
-git add features/mail/
-git commit -m "feat(mail): add MailSetu transactional email sender" -m "Integrate MailSetu POST /v1/emails/send in platform and SMTP modes with encrypted API key storage for automatic payment receipts, late-review alerts, rejection notices, and admin test emails."
+git add features/settings/routes.py templates/settings/settings.html static/css/app.css templates/review/unmatched.html
+git commit -m "feat(settings): promote MailSetu reader and fix mobile overflow" -m "Promote MailSetu REST Reader card, add Test MailSetu Inbox route and button, relabel IMAP fallback test, and fix mobile header/nav overflow on 360px/320px viewports."
 
-git add features/webhook/
-git commit -m "feat(webhook): add X-API-Key order API and HMAC-SHA256 webhooks" -m "Expose X-API-Key protected POST /api/orders and GET /api/orders/<id> endpoints with return_url support, and dispatch HMAC-SHA256 signed webhooks on payment.paid, payment.late, and payment.rejected events."
-
-git add features/settings/ templates/settings/
-git commit -m "feat(settings): add encrypted UPI, IMAP, MailSetu, and webhook settings" -m "Store UPI ID, payee name, Gmail IMAP credentials, MailSetu config, External API Key, and HMAC webhook secret encrypted at rest, with IMAP, MailSetu, and Webhook self-test forms."
-
-git add features/orders/ templates/orders/
-git commit -m "feat(orders): add unique paise orders, dynamic UPI QR, and return_url" -m "Create pending payment orders with unique paise offset, 15 minute expiry, mobile QR code, upi://pay link, status polling, optional UTR entry, printable receipt with return_url redirect button, and automatic MailSetu/webhook triggers."
-
-git add features/poller/ worker.py
-git commit -m "feat(poller): add 10 second Gmail IMAP credit detector" -m "Poll Gmail INBOX and Spam every 10 seconds for whitelisted bank/FamPay credit emails, extract amount and UTR, match exact unique amounts, block duplicate UTRs, and flag late payments."
-
-git add features/review/ templates/review/
-git commit -m "feat(review): add admin payments review, resend actions, and CSV export" -m "Add Pending, Paid, Late, and Failed tabs with search, KPIs, Auto-Match Rate progress meter, unmatched credit manual linking, audit log detail view, manual approve/reject, MailSetu & Webhook resend buttons, and CSV export."
-
-git add tests/ README.md
-git commit -m "feat(tests): add automated unit, MailSetu, and webhook test suite" -m "Verify admin auth, encrypted settings, MailSetu platform/SMTP sending, X-API-Key API orders, return_url, HMAC-SHA256 webhook verification, unique paise allocation, duplicate UTR blocking, and late payment admin review."
+git add tests/testmail.py README.md
+git commit -m "feat(tests): test MailSetu REST inbox reader and update docs" -m "Verify MailSetu GET /v1/emails/inbox params, sender whitelist, (mailbox, uid) deduplication, and order PAID transition; document Render HTTPS reader setup."
 
 git push
 ```
