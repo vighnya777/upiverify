@@ -10,6 +10,7 @@ from extensions import create_tables, get_session, init_db
 from features.auth.routes import auth_bp
 from features.auth.service import ensure_default_admin
 from features.orders.routes import orders_bp
+from features.poller.service import start_web_poller_if_enabled
 from features.review.routes import review_bp
 from features.settings.routes import settings_bp
 from features.settings.service import get_or_create_settings
@@ -44,6 +45,7 @@ def create_app(database_url: str | None = None) -> Flask:
     def healthz():
         return jsonify({"status": "ok"})
 
+    start_web_poller_if_enabled(app.config.get('POLL_INTERVAL_SECONDS', 15))
     return app
 
 

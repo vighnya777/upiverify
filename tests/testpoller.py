@@ -77,3 +77,67 @@ def test_parser_and_sender_whitelist(test_app):
         "Rs. 500.01 debited",
         "Your account has been debited by Rs. 500.01. Ref 998877665545.",
     ) is None
+
+
+def test_fampay_phrases_and_diagnostics(test_app, monkeypatch):
+    from features.poller.parser import diagnose_credit_email, parse_credit_email
+
+    # FamPay phrasing: paid you / sent you / HTML-only
+    assert parse_credit_email("Aarav paid you ₹1.01", "UPI Ref: 501122334455") == (Decimal("1.01"), "501122334455")
+    assert parse_credit_email(
+        "Money received",
+        "<div><p>Riya <strong>sent you</strong> Rs. 25.50</p><p>Txn ID: 509988776655</p></div>",
+    ) == (Decimal("25.50"), "509988776655")
+
+    assert diagnose_credit_email("Your OTP", "Use 123456 to login")["reason"] == "NO_CREDIT_KEYWORD"
+    assert diagnose_credit_email("Paid to merchant", "You have sent Rs.50.00 UTR 501122334400")["parsed"] is False
+    assert diagnose_credit_email("Payment received", "Thanks for using FamPay")["reason"] == "NO_AMOUNT"
+    assert diagnose_credit_email("Payment received", "Received ₹10.00 from friend")["reason"] == "NO_UTR"
+    assert diagnose_credit_email("Received ₹10.00", "Ref No 501234567899")["parsed"] is True
+
+    # Test POST /api/poll with X-API-Key
+    from features.settings.service import update_settings
+    with get_session() as db:
+        update_settings(
+            db,
+            upi_id="merchant@okaxis",
+            payee_name="Demo",
+            imap_email="",
+            imap_app_password_plain="",
+            is_enabled=True,
+            admin_username="admin",
+            mailsetu_enabled=True,
+            mailsetu_api_key_plain="ms_live_poll_key",
+            mailsetu_smtp_id="1",
+            api_key_plain="test-cron-key-123",
+        )
+
+    client = test_app.test_client()
+    assert client.post("/api/poll").status_code == 401
+
+    monkeypatch.setattr(
+        "features.poller.service.fetch_mailsetu_inbox",
+        lambda db, **kw: (
+            True,
+            {
+                "folders_checked": ["INBOX", "[Gmail]/Spam"],
+                "count": 1,
+                "messages": [
+                    {
+                        "uid": "2001",
+                        "mailbox": "INBOX",
+                        "from_email": "alerts@fampay.in",
+                        "from_domain": "fampay.in",
+                        "subject": "Someone paid you ₹9.01",
+                        "text_body": "FamPay credit without UTR yet",
+                    }
+                ],
+            },
+        ),
+    )
+    resp = client.post("/api/poll", headers={"X-API-Key": "test-cron-key-123"})
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["ok"] is True
+    assert data["fetched"] == 1
+    assert data["items"][0]["reason"] == "NO_UTR"

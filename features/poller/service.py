@@ -7,6 +7,7 @@ import imaplib
 import logging
 import os
 import re
+import threading
 import time
 from datetime import datetime
 from decimal import Decimal
@@ -23,7 +24,7 @@ from features.mail.service import fetch_mailsetu_inbox, send_late_notice_email
 from features.orders.models import PaymentOrder
 from features.orders.service import as_utc, mark_order_paid, to_money
 from features.poller.models import EmailCredit
-from features.poller.parser import parse_credit_email
+from features.poller.parser import diagnose_credit_email, parse_credit_email
 from features.settings.models import UpiSetting
 from features.webhook.service import dispatch_payment_webhook
 from shared.audit import log_audit
@@ -171,7 +172,17 @@ def _parse_iso_dt(value: Optional[str]) -> Optional[datetime]:
             return None
 
 
-def _poll_via_mailsetu() -> int:
+def _poll_via_mailsetu(*, preview_only: bool = False) -> dict:
+    report: dict = {
+        "ok": False,
+        "source": "mailsetu",
+        "folders_checked": [],
+        "fetched": 0,
+        "processed": 0,
+        "matched": 0,
+        "items": [],
+        "error": "",
+    }
     with get_session() as db:
         ok, result = fetch_mailsetu_inbox(
             db,
@@ -182,10 +193,14 @@ def _poll_via_mailsetu() -> int:
         )
         if not ok or not isinstance(result, dict):
             logger.warning("MailSetu inbox poll failed: %s", result)
-            return 0
+            report["error"] = str(result)
+            return report
 
+        report["ok"] = True
+        report["folders_checked"] = result.get("folders_checked") or []
         messages = result.get("messages") or []
-        processed = 0
+        report["fetched"] = len(messages)
+
         for msg in messages:
             uid = str(msg.get("uid", "")).strip()
             mailbox = str(msg.get("mailbox", "INBOX")).strip() or "INBOX"
@@ -193,24 +208,50 @@ def _poll_via_mailsetu() -> int:
             domain = str(msg.get("from_domain", "")).strip().lower()
             if not domain and "@" in sender_email:
                 domain = sender_email.split("@")[-1]
-            if not is_allowed_sender_domain(domain):
-                continue
-
-            # Skip already seen (mailbox, uid) before parsing
-            if uid and db.execute(
-                select(EmailCredit.id).where(
-                    and_(EmailCredit.mailbox == mailbox, EmailCredit.message_uid == uid)
-                )
-            ).first():
-                continue
-
             subject = str(msg.get("subject", ""))
-            body = str(msg.get("text_body", ""))
-            parsed = parse_credit_email(subject, body)
-            if not parsed:
+            body = str(msg.get("text_body") or "") or str(msg.get("html_body") or "")
+            diag = diagnose_credit_email(subject, body)
+
+            item = {
+                "uid": uid,
+                "mailbox": mailbox,
+                "from_email": sender_email,
+                "subject": subject[:120],
+                "amount": f"{diag['amount']:.2f}" if diag["amount"] is not None else "—",
+                "utr": diag["utr"] or "—",
+                "status": "skipped",
+                "reason": diag["reason"],
+            }
+
+            if not is_allowed_sender_domain(domain):
+                item["reason"] = f"DOMAIN_BLOCKED ({domain})"
+                report["items"].append(item)
                 continue
 
-            amount, utr = parsed
+            already_seen = bool(
+                uid
+                and db.execute(
+                    select(EmailCredit.id).where(
+                        and_(EmailCredit.mailbox == mailbox, EmailCredit.message_uid == uid)
+                    )
+                ).first()
+            )
+            if already_seen:
+                item["status"] = "seen"
+                item["reason"] = "ALREADY_PROCESSED"
+                report["items"].append(item)
+                continue
+
+            if not diag["parsed"]:
+                report["items"].append(item)
+                continue
+
+            if preview_only:
+                item["status"] = "ready"
+                item["reason"] = "READY_TO_MATCH"
+                report["items"].append(item)
+                continue
+
             received_at = _parse_iso_dt(msg.get("date"))
             res = process_credit_email(
                 db,
@@ -219,15 +260,20 @@ def _poll_via_mailsetu() -> int:
                 sender_email=sender_email,
                 sender_domain=domain,
                 subject=subject,
-                amount=amount,
-                utr=utr,
+                amount=diag["amount"],
+                utr=diag["utr"],
                 received_at=received_at,
                 raw_snippet=body[:400],
             )
+            item["status"] = res.get("status", "processed")
+            item["reason"] = res.get("order_id") or res.get("status", "")
+            report["items"].append(item)
             if res.get("status") not in ("duplicate_uid",):
-                processed += 1
+                report["processed"] += 1
+                if res.get("status") in ("matched_paid", "late_paid"):
+                    report["matched"] += 1
                 logger.info("MailSetu [%s] uid=%s -> %s", mailbox, uid, res)
-        return processed
+        return report
 
 
 def _decode_hdr(value: Optional[str]) -> str:
@@ -295,11 +341,20 @@ def _handle_raw(mailbox: str, uid: str, raw: bytes) -> Optional[dict]:
         )
 
 
-def poll_once() -> int:
+def poll_once_detailed(*, preview_only: bool = False) -> dict:
     with get_session() as db:
         st = db.get(UpiSetting, 1)
         if not st or not st.is_enabled:
-            return 0
+            return {
+                "ok": False,
+                "source": "none",
+                "folders_checked": [],
+                "fetched": 0,
+                "processed": 0,
+                "matched": 0,
+                "items": [],
+                "error": "UPI payments are currently disabled in Settings.",
+            }
         has_mailsetu_reader = bool(
             (st.mailsetu_api_key_enc or os.environ.get("MAILSETU_API_KEY", "").strip())
             and (st.mailsetu_smtp_id or os.environ.get("MAILSETU_SMTP_ID", "").strip().isdigit())
@@ -309,11 +364,20 @@ def poll_once() -> int:
 
     # Primary reader: MailSetu HTTPS IMAP-to-REST (works on Render where port 993 is blocked)
     if has_mailsetu_reader:
-        return _poll_via_mailsetu()
+        return _poll_via_mailsetu(preview_only=preview_only)
 
     # Fallback reader: direct Gmail IMAP SSL (for local/VPS environments)
     if not imap_email or not imap_password_enc:
-        return 0
+        return {
+            "ok": False,
+            "source": "none",
+            "folders_checked": [],
+            "fetched": 0,
+            "processed": 0,
+            "matched": 0,
+            "items": [],
+            "error": "Neither MailSetu REST reader nor direct Gmail IMAP is configured.",
+        }
     imap_password = decrypt_secret(imap_password_enc)
 
     processed = 0
@@ -353,7 +417,47 @@ def poll_once() -> int:
                 conn.logout()
             except Exception:
                 pass
-    return processed
+    return {
+        "ok": True,
+        "source": "imap",
+        "folders_checked": list(MAILBOXES),
+        "fetched": processed,
+        "processed": processed,
+        "matched": processed,
+        "items": [],
+        "error": "",
+    }
+
+
+def poll_once() -> int:
+    return int(poll_once_detailed().get("processed", 0))
+
+
+_web_poller_started = False
+
+
+def start_web_poller_if_enabled(interval_seconds: int = 15) -> bool:
+    """Optional in-process background poller for Render Free Tier (no paid worker needed)."""
+    global _web_poller_started
+    if _web_poller_started:
+        return False
+    if os.environ.get("ENABLE_WEB_POLLER", "").strip().lower() not in ("1", "true", "yes", "on"):
+        return False
+    _web_poller_started = True
+    safe_interval = max(10, int(interval_seconds))
+
+    def _loop() -> None:
+        logger.info("Started in-process web poller (every %ss)", safe_interval)
+        while True:
+            try:
+                poll_once()
+            except Exception:
+                logger.exception("Web poller tick failed")
+            time.sleep(safe_interval)
+
+    t = threading.Thread(target=_loop, name="upiverify-web-poller", daemon=True)
+    t.start()
+    return True
 
 
 def run_forever(interval_seconds: int = 10) -> None:
