@@ -8,6 +8,7 @@ from flask import Blueprint, jsonify, request, url_for
 from extensions import get_session
 from features.orders.models import PaymentOrder
 from features.orders.service import create_order
+from features.poller.service import poll_once_detailed
 from features.webhook.service import is_safe_http_url, verify_api_key
 from shared.security import rate_limit
 
@@ -90,3 +91,13 @@ def api_get_order(order_id: str):
         if not order:
             return jsonify({"error": "Order not found."}), 404
         return jsonify(order.to_dict()), 200
+
+
+@webhook_bp.route("/poll", methods=["POST"])
+@rate_limit(max_requests=30, window_seconds=60, scope="api_poll")
+def api_poll():
+    if not _require_api_key():
+        return jsonify({"error": "Invalid or missing X-API-Key."}), 401
+    report = poll_once_detailed()
+    code = 200 if report.get("ok") else 502
+    return jsonify(report), code

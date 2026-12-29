@@ -114,3 +114,45 @@ def test_webhook():
         ok, msg = send_test_webhook(db, admin_username=session["admin_username"])
     flash(msg, "success" if ok else "danger")
     return redirect(url_for("settings.index"))
+
+
+@settings_bp.route("/poll", methods=["POST"])
+@admin_required
+@csrf_protected
+def poll_diagnostics():
+    report = poll_once_detailed(preview_only=False)
+    with get_session() as db:
+        st = get_or_create_settings(db)
+        data = {
+            "upi_id": st.upi_id,
+            "payee_name": st.payee_name,
+            "imap_email": st.imap_email,
+            "has_imap_password": bool(st.imap_app_password_enc),
+            "is_enabled": st.is_enabled,
+            "mailsetu_enabled": st.mailsetu_enabled,
+            "mailsetu_base_url": st.mailsetu_base_url,
+            "has_mailsetu_api_key": bool(st.mailsetu_api_key_enc),
+            "mailsetu_send_mode": st.mailsetu_send_mode,
+            "mailsetu_smtp_id": st.mailsetu_smtp_id or "",
+            "mailsetu_from_email": st.mailsetu_from_email or "",
+            "mailsetu_webhook_url": st.mailsetu_webhook_url or "",
+            "admin_notify_email": st.admin_notify_email or "",
+            "webhook_enabled": st.webhook_enabled,
+            "webhook_url": st.webhook_url or "",
+            "has_api_key": bool(st.api_key_enc),
+            "has_webhook_secret": bool(st.webhook_secret_enc),
+        }
+    if not report.get("ok"):
+        flash(f"FamPay check failed: {report.get('error') or 'Unknown error'}", "danger")
+    else:
+        flash(
+            f"Checked {report.get('fetched', 0)} email(s) — {report.get('processed', 0)} processed, "
+            f"{report.get('matched', 0)} matched.",
+            "success" if report.get("matched", 0) > 0 else "info",
+        )
+    return render_template(
+        "settings/settings.html",
+        setting=data,
+        poll_report=report,
+        csrf_token=get_csrf_token(),
+    )

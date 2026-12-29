@@ -7,6 +7,7 @@ from flask import Blueprint, Response, abort, flash, redirect, render_template, 
 
 from extensions import get_session
 from features.orders.models import PaymentOrder
+from features.poller.service import poll_once_detailed
 from features.review.service import (
     approve_late_order,
     export_csv,
@@ -161,3 +162,20 @@ def resend_webhook(order_id: str):
         ok, msg = resend_order_webhook(db, order_id=order_id, admin_username=session["admin_username"])
     flash(msg, "success" if ok else "danger")
     return redirect(url_for("review.detail", order_id=order_id))
+
+
+@review_bp.route("/poll", methods=["POST"])
+@admin_required
+@csrf_protected
+def poll_now():
+    report = poll_once_detailed()
+    if not report.get("ok"):
+        flash(f"Email check failed: {report.get('error') or 'Unknown error'}", "danger")
+    else:
+        flash(
+            f"Checked {report.get('source', 'mailsetu').upper()}: "
+            f"{report.get('fetched', 0)} fetched, {report.get('processed', 0)} processed, "
+            f"{report.get('matched', 0)} matched.",
+            "success" if report.get("matched", 0) > 0 else "info",
+        )
+    return redirect(url_for("review.payments"))

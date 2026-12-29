@@ -54,7 +54,13 @@
         <h1 style="margin:0 0 6px;">Admin UPI Payments Dashboard</h1>
         <span class="live-pill"><span class="live-dot"></span> System Live · {{ auto_match_rate }}% Auto-Match</span>
       </div>
-      <a class="btn btn-primary" href="{{ url_for('review.download_csv', status=status_filter, q=query_text) }}">Export CSV</a>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <form method="POST" action="{{ url_for('review.poll_now') }}" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn btn-dark">Check Emails Now</button>
+        </form>
+        <a class="btn btn-primary" href="{{ url_for('review.download_csv', status=status_filter, q=query_text) }}">Export CSV</a>
+      </div>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}

@@ -191,10 +191,16 @@
             <button type="submit" class="btn btn-outline" style="width:100%;">Test Webhook</button>
           </form>
         </div>
-        <form method="POST" action="{{ url_for('settings.test_imap') }}" style="margin-bottom:0.9rem;">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn btn-dark btn-sm">Test Direct Gmail IMAP (Fallback)</button>
-        </form>
+        <div class="btn-row" style="margin-bottom:0.9rem;">
+          <form method="POST" action="{{ url_for('settings.poll_diagnostics') }}" style="flex:1;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-dark btn-sm" style="width:100%;">Check &amp; Preview FamPay Emails</button>
+          </form>
+          <form method="POST" action="{{ url_for('settings.test_imap') }}" style="flex:1;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-outline btn-sm" style="width:100%;">Test Direct IMAP (Fallback)</button>
+          </form>
+        </div>
         <hr class="sep">
         <form method="POST" action="{{ url_for('settings.test_mailsetu') }}" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -219,6 +225,47 @@
         </form>
       </div>
     </div>
+    {% if poll_report %}
+      <div class="card" style="margin-top:1.25rem;">
+        <h2 style="margin-top:0;font-size:1.1rem;">FamPay Email Reader Diagnostics</h2>
+        <p class="muted" style="font-size:0.84rem;margin-top:0;">
+          Source: <strong>{{ poll_report.source|upper }}</strong> ·
+          Fetched: <strong>{{ poll_report.fetched }}</strong> ·
+          Processed: <strong>{{ poll_report.processed }}</strong> ·
+          Matched: <strong>{{ poll_report.matched }}</strong>
+        </p>
+        {% if poll_report.items %}
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Mailbox</th>
+                  <th>From</th>
+                  <th>Subject</th>
+                  <th>Amount</th>
+                  <th>UTR</th>
+                  <th>Status / Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in poll_report.items %}
+                  <tr>
+                    <td class="nowrap">{{ item.mailbox }}</td>
+                    <td>{{ item.from_email }}</td>
+                    <td>{{ item.subject }}</td>
+                    <td class="nowrap">{{ item.amount }}</td>
+                    <td class="mono nowrap">{{ item.utr }}</td>
+                    <td><strong>{{ item.status }}</strong> · {{ item.reason }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="muted" style="margin:0;">No emails returned from checked folders.</p>
+        {% endif %}
+      </div>
+    {% endif %}
   </main>
 </div>
 {% endblock %}
