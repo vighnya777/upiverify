@@ -1,16 +1,40 @@
-"""Admin settings routes (GET/POST UPI + MailSetu + API/Webhook settings, diagnostic self-tests)."""
+"""Admin settings routes (GET/POST UPI + MailSetu + API/Webhook + Admin OTP settings, diagnostic self-tests)."""
 
 from __future__ import annotations
 
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from extensions import get_session
-from features.mail.service import send_test_mailsetu_email, check_mailsetu_inbox
+from features.mail.service import check_mailsetu_inbox, send_test_mailsetu_email
+from features.poller.service import poll_once_detailed, record_poller_run
 from features.settings.service import check_imap_connection, get_or_create_settings, update_settings
 from features.webhook.service import send_test_webhook
 from shared.security import admin_required, csrf_protected, get_csrf_token
 
 settings_bp = Blueprint("settings", __name__, url_prefix="/admin/settings")
+
+
+def _setting_view(st) -> dict:
+    return {
+        "upi_id": st.upi_id,
+        "payee_name": st.payee_name,
+        "imap_email": st.imap_email,
+        "has_app_password": st.has_app_password,
+        "is_enabled": st.is_enabled,
+        "admin_otp_enabled": bool(getattr(st, "admin_otp_enabled", False)),
+        "mailsetu_enabled": st.mailsetu_enabled,
+        "mailsetu_base_url": st.mailsetu_base_url,
+        "has_mailsetu_key": st.has_mailsetu_key,
+        "mailsetu_send_mode": st.mailsetu_send_mode,
+        "mailsetu_smtp_id": st.mailsetu_smtp_id or "",
+        "mailsetu_from_email": st.mailsetu_from_email or "",
+        "mailsetu_webhook_url": st.mailsetu_webhook_url or "",
+        "admin_notify_email": st.admin_notify_email or "",
+        "has_api_key": st.has_api_key,
+        "webhook_enabled": st.webhook_enabled,
+        "webhook_url": st.webhook_url or "",
+        "has_webhook_secret": st.has_webhook_secret,
+    }
 
 
 @settings_bp.route("", methods=["GET", "POST"])
@@ -39,34 +63,16 @@ def index():
                 webhook_enabled=request.form.get("webhook_enabled") == "on",
                 webhook_url=request.form.get("webhook_url", ""),
                 webhook_secret_plain=request.form.get("webhook_secret", ""),
+                admin_otp_enabled=request.form.get("admin_otp_enabled") == "on",
             )
         if error:
             flash(error, "danger")
         else:
-            flash("UPI, IMAP, MailSetu & Webhook settings saved securely.", "success")
+            flash("UPI, IMAP, MailSetu, Security & Webhook settings saved securely.", "success")
             return redirect(url_for("settings.index"))
 
     with get_session() as db:
-        st = get_or_create_settings(db)
-        view = {
-            "upi_id": st.upi_id,
-            "payee_name": st.payee_name,
-            "imap_email": st.imap_email,
-            "has_app_password": st.has_app_password,
-            "is_enabled": st.is_enabled,
-            "mailsetu_enabled": st.mailsetu_enabled,
-            "mailsetu_base_url": st.mailsetu_base_url,
-            "has_mailsetu_key": st.has_mailsetu_key,
-            "mailsetu_send_mode": st.mailsetu_send_mode,
-            "mailsetu_smtp_id": st.mailsetu_smtp_id or "",
-            "mailsetu_from_email": st.mailsetu_from_email,
-            "mailsetu_webhook_url": st.mailsetu_webhook_url,
-            "admin_notify_email": st.admin_notify_email,
-            "has_api_key": st.has_api_key,
-            "webhook_enabled": st.webhook_enabled,
-            "webhook_url": st.webhook_url,
-            "has_webhook_secret": st.has_webhook_secret,
-        }
+        view = _setting_view(get_or_create_settings(db))
 
     return render_template("settings/settings.html", setting=view, csrf_token=get_csrf_token())
 
@@ -121,27 +127,9 @@ def test_webhook():
 @csrf_protected
 def poll_diagnostics():
     report = poll_once_detailed(preview_only=False)
+    record_poller_run(report)
     with get_session() as db:
-        st = get_or_create_settings(db)
-        data = {
-            "upi_id": st.upi_id,
-            "payee_name": st.payee_name,
-            "imap_email": st.imap_email,
-            "has_imap_password": bool(st.imap_app_password_enc),
-            "is_enabled": st.is_enabled,
-            "mailsetu_enabled": st.mailsetu_enabled,
-            "mailsetu_base_url": st.mailsetu_base_url,
-            "has_mailsetu_api_key": bool(st.mailsetu_api_key_enc),
-            "mailsetu_send_mode": st.mailsetu_send_mode,
-            "mailsetu_smtp_id": st.mailsetu_smtp_id or "",
-            "mailsetu_from_email": st.mailsetu_from_email or "",
-            "mailsetu_webhook_url": st.mailsetu_webhook_url or "",
-            "admin_notify_email": st.admin_notify_email or "",
-            "webhook_enabled": st.webhook_enabled,
-            "webhook_url": st.webhook_url or "",
-            "has_api_key": bool(st.api_key_enc),
-            "has_webhook_secret": bool(st.webhook_secret_enc),
-        }
+        data = _setting_view(get_or_create_settings(db))
     if not report.get("ok"):
         flash(f"FamPay check failed: {report.get('error') or 'Unknown error'}", "danger")
     else:

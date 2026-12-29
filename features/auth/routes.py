@@ -1,19 +1,26 @@
-"""Authentication, registration, email verification, remember-session, and password change routes."""
+"""Authentication, Admin Email OTP privilege verification, registration, remember-session, and password change routes."""
 
 from __future__ import annotations
 
+import os
+import time
 from datetime import timedelta
 from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
 
 from extensions import get_session
+from features.auth.models import AdminUser
 from features.auth.service import (
     authenticate_admin,
     change_admin_password,
+    issue_admin_login_otp,
     register_user,
     resend_verification,
+    verify_admin_login_otp,
     verify_email_by_otp,
     verify_email_by_token,
 )
+from features.settings.service import get_or_create_settings
+from shared.audit import log_audit
 from shared.security import (
     ALLOWED_ADMIN_ROLES,
     admin_required,
@@ -26,12 +33,30 @@ from shared.security import (
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
 
+def _complete_login_session(user: AdminUser, *, remember: bool, next_url: str | None) -> str:
+    session.clear()
+    session.permanent = remember
+    if remember:
+        current_app.permanent_session_lifetime = timedelta(days=7)
+    session["admin_username"] = user.username
+    session["admin_role"] = user.role
+    session["admin_name"] = user.full_name
+    session["admin_privilege_verified"] = True
+    session["last_activity"] = int(time.time())
+    is_admin = str(user.role or "").strip().lower() in ALLOWED_ADMIN_ROLES
+    default_dest = url_for("review.payments") if is_admin else url_for("portal.index")
+    dest = next_url or default_dest
+    if not dest.startswith("/") or (not is_admin and dest.startswith("/admin")):
+        dest = default_dest
+    return dest
+
+
 @auth_bp.route("/login", methods=["GET", "POST"])
 @csrf_protected
 @rate_limit(max_requests=15, window_seconds=60, scope="auth_login")
 def login():
-    if is_admin_session():
-        return redirect(url_for("review.payments"))
+    if session.get("admin_username") and session.get("admin_privilege_verified", True):
+        return redirect(url_for("review.payments") if is_admin_session() else url_for("portal.index"))
 
     if request.method == "POST":
         identifier = request.form.get("username", "")
@@ -41,26 +66,83 @@ def login():
 
         with get_session() as db:
             user, err = authenticate_admin(db, identifier, password, client_ip=ip)
+            if user:
+                is_admin = str(user.role or "").strip().lower() in ALLOWED_ADMIN_ROLES
+                st = get_or_create_settings(db)
+                env_otp = os.environ.get("ADMIN_OTP_REQUIRED", "").strip().lower() in ("1", "true", "yes", "on")
+                otp_required = is_admin and (bool(st.admin_otp_enabled) or env_otp)
+                target_email = (st.admin_notify_email or user.email or "").strip().lower()
 
-        if user:
-            if str(user.role or "").strip().lower() not in ALLOWED_ADMIN_ROLES:
-                flash("Your account is verified, but Admin privileges are required for this dashboard.", "warning")
-                return render_template("auth/login.html", csrf_token=get_csrf_token()), 403
-            session.clear()
-            session.permanent = remember
-            if remember:
-                current_app.permanent_session_lifetime = timedelta(days=7)
-            session["admin_username"] = user.username
-            session["admin_role"] = user.role
-            session["admin_name"] = user.full_name
-            next_url = request.args.get("next") or url_for("review.payments")
-            if not next_url.startswith("/"):
-                next_url = url_for("review.payments")
-            return redirect(next_url)
+                if otp_required and target_email:
+                    _, sent, mail_msg = issue_admin_login_otp(db, user, recipient_email=target_email)
+                    session.clear()
+                    session["pending_admin_user_id"] = user.id
+                    session["pending_admin_email"] = target_email
+                    session["pending_admin_remember"] = remember
+                    session["pending_admin_next"] = request.args.get("next", "")
+                    session["admin_privilege_verified"] = False
+                    if sent:
+                        flash(f"A 6-digit privilege OTP was sent to {target_email}.", "info")
+                    else:
+                        flash(f"OTP generated, but email delivery reported: {mail_msg}", "warning")
+                    return redirect(url_for("auth.admin_otp"))
+
+                dest = _complete_login_session(user, remember=remember, next_url=request.args.get("next"))
+                return redirect(dest)
 
         flash(err or "Invalid username or password.", "danger")
 
     return render_template("auth/login.html", csrf_token=get_csrf_token())
+
+
+@auth_bp.route("/admin-otp", methods=["GET", "POST"])
+@csrf_protected
+@rate_limit(max_requests=15, window_seconds=60, scope="auth_admin_otp")
+def admin_otp():
+    pending_uid = session.get("pending_admin_user_id")
+    pending_email = session.get("pending_admin_email", "")
+    if not pending_uid:
+        return redirect(url_for("auth.login"))
+
+    if request.method == "POST":
+        otp = request.form.get("otp", "").strip()
+        with get_session() as db:
+            ok, msg = verify_admin_login_otp(db, user_id=int(pending_uid), otp=otp)
+            if ok:
+                user = db.get(AdminUser, int(pending_uid))
+                if not user:
+                    session.clear()
+                    flash("Admin account not found.", "danger")
+                    return redirect(url_for("auth.login"))
+                remember = bool(session.get("pending_admin_remember", False))
+                next_url = session.get("pending_admin_next", "")
+                dest = _complete_login_session(user, remember=remember, next_url=next_url)
+                flash("Admin privilege verified. Welcome back!", "success")
+                return redirect(dest)
+        flash(msg, "danger")
+
+    return render_template("auth/admin_otp.html", email=pending_email, csrf_token=get_csrf_token())
+
+
+@auth_bp.route("/admin-otp/resend", methods=["POST"])
+@csrf_protected
+@rate_limit(max_requests=3, window_seconds=60, scope="auth_admin_otp_resend")
+def admin_otp_resend():
+    pending_uid = session.get("pending_admin_user_id")
+    pending_email = session.get("pending_admin_email", "")
+    if not pending_uid:
+        return redirect(url_for("auth.login"))
+    with get_session() as db:
+        user = db.get(AdminUser, int(pending_uid))
+        if not user:
+            session.clear()
+            return redirect(url_for("auth.login"))
+        _, sent, mail_msg = issue_admin_login_otp(db, user, recipient_email=pending_email)
+    flash(
+        f"A fresh 6-digit OTP was sent to {pending_email}." if sent else f"Could not send OTP email: {mail_msg}",
+        "success" if sent else "danger",
+    )
+    return redirect(url_for("auth.admin_otp"))
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])
@@ -142,6 +224,10 @@ def update_password():
 @auth_bp.route("/logout", methods=["POST"])
 @csrf_protected
 def logout():
+    actor = session.get("admin_username")
+    if actor:
+        with get_session() as db:
+            log_audit(db, "ADMIN_LOGOUT", actor_type="ADMIN", actor_id=actor)
     session.clear()
     flash("Signed out securely.", "info")
     return redirect(url_for("auth.login"))

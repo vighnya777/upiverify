@@ -1,4 +1,4 @@
-"""Singleton UPI + MailSetu + Integration API/Webhook settings model with encrypted secrets."""
+"""Singleton UPI + MailSetu + Integration API/Webhook + Admin OTP settings model with encrypted secrets."""
 
 from __future__ import annotations
 
@@ -18,6 +18,9 @@ class UpiSetting(Base):
     imap_email = Column(String(255), nullable=False, default="")
     imap_app_password_enc = Column(Text, nullable=False, default="")
     is_enabled = Column(Boolean, nullable=False, default=False)
+
+    # Admin privilege security (VidyaSetu-style Email OTP verification)
+    admin_otp_enabled = Column(Boolean, nullable=False, default=False)
 
     # MailSetu outbound transactional email settings (API key Fernet-encrypted)
     mailsetu_enabled = Column(Boolean, nullable=False, default=False)

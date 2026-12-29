@@ -54,6 +54,7 @@ def update_settings(
     webhook_enabled: Optional[bool] = None,
     webhook_url: Optional[str] = None,
     webhook_secret_plain: Optional[str] = None,
+    admin_otp_enabled: Optional[bool] = None,
 ) -> tuple[Optional[UpiSetting], Optional[str]]:
     clean_upi = (upi_id or "").strip()
     clean_payee = (payee_name or "").strip()
@@ -116,6 +117,8 @@ def update_settings(
         setting.webhook_url = wurl
     if webhook_secret_plain and webhook_secret_plain.strip():
         setting.webhook_secret_enc = encrypt_secret(webhook_secret_plain.strip())
+    if admin_otp_enabled is not None:
+        setting.admin_otp_enabled = bool(admin_otp_enabled)
 
     log_audit(
         session,

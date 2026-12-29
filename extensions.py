@@ -1,11 +1,11 @@
-"""SQLAlchemy engine, declarative base, and session context manager."""
+"""SQLAlchemy engine, declarative base, safe column auto-migration, and session context manager."""
 
 from __future__ import annotations
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Iterator
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
@@ -38,6 +38,22 @@ def init_db(database_url: str) -> Engine:
     return _engine
 
 
+def _ensure_missing_columns(engine: Engine) -> None:
+    """Safely add newly introduced columns to existing SQLite/PostgreSQL tables."""
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    migrations = [
+        ("upi_settings", "admin_otp_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
+    ]
+    with engine.begin() as conn:
+        for table_name, col_name, col_def in migrations:
+            if table_name not in existing_tables:
+                continue
+            cols = {c["name"] for c in inspector.get_columns(table_name)}
+            if col_name not in cols:
+                conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def}"))
+
+
 def create_tables() -> None:
     if _engine is None:
         raise RuntimeError("Database not initialized. Call init_db() first.")
@@ -49,6 +65,7 @@ def create_tables() -> None:
     import features.poller.models  # noqa: F401
 
     Base.metadata.create_all(_engine)
+    _ensure_missing_columns(_engine)
 
 
 @contextmanager

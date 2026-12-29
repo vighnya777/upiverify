@@ -291,3 +291,107 @@ def change_admin_password(
     session.flush()
     log_audit(session, "ADMIN_PASSWORD_CHANGED", actor_type="ADMIN", actor_id=username)
     return True, "Admin password updated successfully."
+
+
+def issue_admin_login_otp(
+    session: Session,
+    user: AdminUser,
+    *,
+    recipient_email: str,
+) -> tuple[str, bool, str]:
+    """Generate a 6-digit VidyaSetu-style privilege OTP and email it to the admin."""
+    clean_email = (recipient_email or user.email or "").strip().lower()
+    if not is_valid_email(clean_email):
+        return "", False, "Admin email address is not configured."
+
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    token = secrets.token_urlsafe(32)
+    expires_at = utcnow() + timedelta(minutes=10)
+    rec = EmailVerification(
+        user_id=user.id,
+        email=clean_email,
+        otp_hash=generate_password_hash(otp),
+        token=token,
+        expires_at=expires_at,
+        attempts=0,
+    )
+    session.add(rec)
+    session.flush()
+
+    subject = "UPI Auto-Verify — Admin Privilege Login OTP"
+    text_body = (
+        f"Hello {user.full_name},\n\n"
+        f"Your 6-digit Admin Privilege Login OTP is: {otp}\n"
+        f"This code expires in 10 minutes. If you did not attempt to sign in, change your password immediately.\n"
+    )
+    html_body = (
+        f"<div style='font-family:Inter,Arial,sans-serif;max-width:520px;margin:auto;padding:24px;"
+        f"border:1px solid #e2e8f0;border-radius:14px;'>"
+        f"<h2 style='margin:0 0 8px;color:#059669;'>Admin Privilege Verification</h2>"
+        f"<p style='color:#334155;'>Hello <strong>{user.full_name}</strong>,</p>"
+        f"<p style='color:#334155;'>Enter this 6-digit OTP to unlock your admin dashboard:</p>"
+        f"<div style='font-size:30px;font-weight:800;letter-spacing:8px;text-align:center;"
+        f"background:#ecfdf5;color:#047857;padding:14px;border-radius:10px;margin:16px 0;'>{otp}</div>"
+        f"<p style='color:#64748b;font-size:12px;'>Expires in 10 minutes · Up to 5 attempts allowed.</p>"
+        f"</div>"
+    )
+    sent, mail_msg = send_mailsetu_email(
+        session,
+        to_email=clean_email,
+        subject=subject,
+        html=html_body,
+        text=text_body,
+    )
+    log_audit(
+        session,
+        "ADMIN_OTP_SENT" if sent else "ADMIN_OTP_SEND_FAILED",
+        actor_type="ADMIN",
+        actor_id=user.username,
+        metadata={"email": clean_email, "sent": sent},
+    )
+    return otp, sent, mail_msg
+
+
+def verify_admin_login_otp(
+    session: Session,
+    *,
+    user_id: int,
+    otp: str,
+) -> tuple[bool, str]:
+    clean_otp = (otp or "").strip()
+    if not re.match(r"^\d{6}$", clean_otp):
+        return False, "Enter a valid 6-digit OTP code."
+    now = utcnow()
+    ver = session.execute(
+        select(EmailVerification)
+        .where(EmailVerification.user_id == user_id, EmailVerification.used_at.is_(None))
+        .order_by(EmailVerification.created_at.desc())
+    ).scalars().first()
+    if not ver:
+        return False, "No active OTP found. Please resend a new code."
+    if _as_utc(ver.expires_at) < now:
+        return False, "This OTP has expired. Request a new code."
+    if ver.attempts >= MAX_OTP_ATTEMPTS:
+        return False, "Too many invalid OTP attempts. Request a new code."
+    user = session.get(AdminUser, user_id)
+    if not check_password_hash(ver.otp_hash, clean_otp):
+        ver.attempts = (ver.attempts or 0) + 1
+        session.flush()
+        log_audit(
+            session,
+            "ADMIN_OTP_FAILED",
+            actor_type="ADMIN",
+            actor_id=user.username if user else str(user_id),
+            metadata={"attempts": ver.attempts},
+        )
+        remaining = max(0, MAX_OTP_ATTEMPTS - ver.attempts)
+        return False, f"Invalid OTP code. {remaining} attempt(s) remaining."
+    ver.used_at = now
+    session.flush()
+    log_audit(
+        session,
+        "ADMIN_OTP_VERIFIED",
+        actor_type="ADMIN",
+        actor_id=user.username if user else str(user_id),
+    )
+    return True, "Admin privilege verified."
