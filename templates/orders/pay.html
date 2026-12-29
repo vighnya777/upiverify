@@ -4,7 +4,7 @@
 {% block content %}
 <div id="upi-tracker"
      class="mobile-frame"
-     data-expires-at="{{ order.expires_at.isoformat() if order.expires_at.tzinfo else order.expires_at.isoformat() ~ 'Z' }}"
+     data-expires-at="{{ order.expires_at }}"
      data-status-url="{{ url_for('orders.status_json', order_id=order.id) }}"
      data-receipt-url="{{ url_for('orders.receipt', order_id=order.id) }}">
   <div class="mobile-hero">

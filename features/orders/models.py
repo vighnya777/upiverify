@@ -7,6 +7,13 @@ from sqlalchemy import CheckConstraint, Column, DateTime, Index, Numeric, String
 from extensions import Base, utcnow
 
 
+def _iso_utc(dt) -> str:
+    if not dt:
+        return ""
+    s = dt.isoformat()
+    return s if dt.tzinfo else f"{s}Z"
+
+
 class PaymentOrder(Base):
     __tablename__ = "upi_payment_orders"
     __table_args__ = (
@@ -59,9 +66,9 @@ class PaymentOrder(Base):
             "return_url": self.return_url or "",
             "receipt_number": self.receipt_number or "",
             "failure_reason": self.failure_reason or "",
-            "expires_at": self.expires_at.isoformat() if self.expires_at else "",
-            "paid_at": self.paid_at.isoformat() if self.paid_at else "",
+            "expires_at": _iso_utc(self.expires_at),
+            "paid_at": _iso_utc(self.paid_at),
             "reviewed_by": self.reviewed_by or "",
-            "reviewed_at": self.reviewed_at.isoformat() if self.reviewed_at else "",
-            "created_at": self.created_at.isoformat() if self.created_at else "",
+            "reviewed_at": _iso_utc(self.reviewed_at),
+            "created_at": _iso_utc(self.created_at),
         }

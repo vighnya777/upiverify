@@ -55,3 +55,30 @@ def test_toggle_off_blocks_order_creation(test_app):
     with get_session() as db:
         with pytest.raises(ValueError, match="disabled"):
             create_order(db, reference_id="INV-9", payer_name="Aarav", base_amount=Decimal("500.00"))
+
+
+def test_pay_page_renders_utc_expires_at(test_app):
+    client = test_app.test_client()
+    with get_session() as db:
+        update_settings(
+            db,
+            upi_id="merchant@okaxis",
+            payee_name="Demo Merchant",
+            imap_email="alerts@gmail.com",
+            imap_app_password_plain="abcd efgh ijkl mnop",
+            is_enabled=True,
+            admin_username="admin",
+        )
+        order = create_order(
+            db,
+            reference_id="INV-RENDER-1",
+            payer_name="Aarav",
+            base_amount=Decimal("10.00"),
+        )
+        oid = order.id
+
+    resp = client.get(f"/orders/{oid}")
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert 'data-expires-at="' in body
+    assert ('Z"' in body or '+00:00"' in body)
