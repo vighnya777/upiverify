@@ -19,7 +19,29 @@ from features.webhook.service import dispatch_payment_webhook
 from shared.audit import AuditLog, log_audit
 
 
-def query_payments(session: Session, *, status_filter: str = "ALL", query_text: str = "") -> dict:
+def _parse_date_bound(raw: str, *, end_of_day: bool = False) -> Optional[datetime]:
+    clean = (raw or "").strip()
+    if not clean:
+        return None
+    try:
+        dt = datetime.strptime(clean, "%Y-%m-%d")
+        if end_of_day:
+            dt = dt.replace(hour=23, minute=59, second=59, microsecond=999999)
+        return as_utc(dt)
+    except ValueError:
+        return None
+
+
+def query_payments(
+    session: Session,
+    *,
+    status_filter: str = "ALL",
+    query_text: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    page: int = 1,
+    per_page: int = 20,
+) -> dict:
     sf = (status_filter or "ALL").upper()
     stmt = select(PaymentOrder).order_by(PaymentOrder.created_at.desc())
     if sf == "FAILED":
@@ -39,16 +61,35 @@ def query_payments(session: Session, *, status_filter: str = "ALL", query_text: 
             )
         )
 
-    orders = [o.to_dict() for o in session.execute(stmt.limit(200)).scalars().all()]
-    all_rows = session.execute(select(PaymentOrder.status, PaymentOrder.unique_amount)).all()
+    dt_from = _parse_date_bound(date_from, end_of_day=False)
+    dt_to = _parse_date_bound(date_to, end_of_day=True)
+    if dt_from:
+        stmt = stmt.where(PaymentOrder.created_at >= dt_from)
+    if dt_to:
+        stmt = stmt.where(PaymentOrder.created_at <= dt_to)
+
+    matched_all = session.execute(stmt.limit(1000)).scalars().all()
+    total_filtered = len(matched_all)
+    safe_per_page = max(1, min(100, int(per_page or 20)))
+    total_pages = max(1, (total_filtered + safe_per_page - 1) // safe_per_page)
+    safe_page = max(1, min(total_pages, int(page or 1)))
+    start_idx = (safe_page - 1) * safe_per_page
+    orders = [o.to_dict() for o in matched_all[start_idx : start_idx + safe_per_page]]
+
+    all_rows = session.execute(select(PaymentOrder.status, PaymentOrder.unique_amount, PaymentOrder.created_at)).all()
+    today_utc = utcnow().date()
     counts = {
         "ALL": len(all_rows),
-        "PENDING": sum(1 for s, _ in all_rows if s == "PENDING"),
-        "PAID": sum(1 for s, _ in all_rows if s == "PAID"),
-        "LATE_PAID": sum(1 for s, _ in all_rows if s == "LATE_PAID"),
-        "FAILED": sum(1 for s, _ in all_rows if s in ("FAILED", "REJECTED", "EXPIRED")),
+        "PENDING": sum(1 for s, _, _ in all_rows if s == "PENDING"),
+        "PAID": sum(1 for s, _, _ in all_rows if s == "PAID"),
+        "LATE_PAID": sum(1 for s, _, _ in all_rows if s == "LATE_PAID"),
+        "FAILED": sum(1 for s, _, _ in all_rows if s in ("FAILED", "REJECTED", "EXPIRED")),
     }
-    total_paid = sum((Decimal(str(a)) for s, a in all_rows if s == "PAID"), Decimal("0.00"))
+    total_paid = sum((Decimal(str(a)) for s, a, _ in all_rows if s == "PAID"), Decimal("0.00"))
+    today_paid = sum(
+        (Decimal(str(a)) for s, a, ts in all_rows if s == "PAID" and ts and as_utc(ts).date() == today_utc),
+        Decimal("0.00"),
+    )
     unmatched_count = len(
         session.execute(select(EmailCredit.id).where(EmailCredit.matched_order_id.is_(None))).all()
     )
@@ -59,8 +100,119 @@ def query_payments(session: Session, *, status_filter: str = "ALL", query_text: 
         "orders": orders,
         "counts": counts,
         "total_paid": f"{total_paid:.2f}",
+        "today_paid": f"{today_paid:.2f}",
         "unmatched_count": unmatched_count,
         "auto_match_rate": auto_match_rate,
+        "pagination": {
+            "page": safe_page,
+            "per_page": safe_per_page,
+            "total_filtered": total_filtered,
+            "total_pages": total_pages,
+            "has_prev": safe_page > 1,
+            "has_next": safe_page < total_pages,
+        },
+    }
+
+
+def get_dashboard_analytics(session: Session) -> dict:
+    """Compute VidyaSetu-style dashboard KPIs, 7-day trend series, and recent orders."""
+    from datetime import timedelta
+
+    base = query_payments(session, status_filter="ALL", page=1, per_page=8)
+    today = utcnow().date()
+    days = [today - timedelta(days=i) for i in range(6, -1, -1)]
+    day_totals = {d: Decimal("0.00") for d in days}
+    day_counts = {d: 0 for d in days}
+
+    rows = session.execute(
+        select(PaymentOrder.status, PaymentOrder.unique_amount, PaymentOrder.created_at)
+    ).all()
+    for status, amt, ts in rows:
+        if not ts:
+            continue
+        d = as_utc(ts).date()
+        if d in day_counts:
+            day_counts[d] += 1
+            if status == "PAID":
+                day_totals[d] += Decimal(str(amt))
+
+    max_amt = max((float(v) for v in day_totals.values()), default=0.0) or 1.0
+    daily_series = [
+        {
+            "label": d.strftime("%d %b"),
+            "amount": f"{day_totals[d]:.2f}",
+            "amount_num": float(day_totals[d]),
+            "pct": max(4 if day_totals[d] > 0 else 0, int(round((float(day_totals[d]) / max_amt) * 100))),
+            "orders": day_counts[d],
+        }
+        for d in days
+    ]
+
+    total_all = max(1, base["counts"]["ALL"])
+    status_bars = [
+        {"label": "Paid", "count": base["counts"]["PAID"], "pct": int(round(base["counts"]["PAID"] / total_all * 100)), "color": "#059669"},
+        {"label": "Pending", "count": base["counts"]["PENDING"], "pct": int(round(base["counts"]["PENDING"] / total_all * 100)), "color": "#0284c7"},
+        {"label": "Late Review", "count": base["counts"]["LATE_PAID"], "pct": int(round(base["counts"]["LATE_PAID"] / total_all * 100)), "color": "#d97706"},
+        {"label": "Failed / Expired", "count": base["counts"]["FAILED"], "pct": int(round(base["counts"]["FAILED"] / total_all * 100)), "color": "#dc2626"},
+    ]
+
+    return {
+        **base,
+        "daily_series": daily_series,
+        "status_bars": status_bars,
+    }
+
+
+def query_audit_logs(
+    session: Session,
+    *,
+    actor_type: str = "ALL",
+    query_text: str = "",
+    page: int = 1,
+    per_page: int = 25,
+) -> dict:
+    stmt = select(AuditLog).order_by(AuditLog.created_at.desc())
+    at = (actor_type or "ALL").upper()
+    if at in ("ADMIN", "SYSTEM", "USER"):
+        stmt = stmt.where(AuditLog.actor_type == at)
+    q = (query_text or "").strip()
+    if q:
+        like = f"%{q}%"
+        stmt = stmt.where(
+            or_(
+                AuditLog.action.ilike(like),
+                AuditLog.actor_id.ilike(like),
+                AuditLog.order_id.ilike(like),
+            )
+        )
+    all_logs = session.execute(stmt.limit(1000)).scalars().all()
+    total_filtered = len(all_logs)
+    safe_per_page = max(1, min(100, int(per_page or 25)))
+    total_pages = max(1, (total_filtered + safe_per_page - 1) // safe_per_page)
+    safe_page = max(1, min(total_pages, int(page or 1)))
+    start_idx = (safe_page - 1) * safe_per_page
+    items = [
+        {
+            "id": l.id,
+            "order_id": l.order_id or "",
+            "actor_type": l.actor_type,
+            "actor_id": l.actor_id or "system",
+            "action": l.action,
+            "metadata": l.metadata_json or {},
+            "created_at": l.created_at.isoformat()[:19].replace("T", " ") if l.created_at else "",
+        }
+        for l in all_logs[start_idx : start_idx + safe_per_page]
+    ]
+    return {
+        "logs": items,
+        "pagination": {
+            "page": safe_page,
+            "per_page": safe_per_page,
+            "total_filtered": total_filtered,
+            "total_pages": total_pages,
+            "has_prev": safe_page > 1,
+            "has_next": safe_page < total_pages,
+        },
     }
 
 

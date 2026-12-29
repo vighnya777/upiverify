@@ -430,7 +430,9 @@ def poll_once_detailed(*, preview_only: bool = False) -> dict:
 
 
 def poll_once() -> int:
-    return int(poll_once_detailed().get("processed", 0))
+    rep = poll_once_detailed()
+    record_poller_run(rep)
+    return int(rep.get("processed", 0))
 
 
 _web_poller_started = False
@@ -445,6 +447,9 @@ def start_web_poller_if_enabled(interval_seconds: int = 15) -> bool:
         return False
     _web_poller_started = True
     safe_interval = max(10, int(interval_seconds))
+    with _POLLER_STATE_LOCK:
+        _POLLER_STATE['running'] = True
+        _POLLER_STATE['interval_seconds'] = safe_interval
 
     def _loop() -> None:
         logger.info("Started in-process web poller (every %ss)", safe_interval)
@@ -465,3 +470,35 @@ def run_forever(interval_seconds: int = 10) -> None:
     while True:
         poll_once()
         time.sleep(interval_seconds)
+
+
+_POLLER_STATE_LOCK = threading.Lock()
+_POLLER_STATE: dict = {
+    "background_enabled": False,
+    "running": False,
+    "interval_seconds": 15,
+    "last_run_at": None,
+    "last_source": "none",
+    "last_ok": None,
+    "last_fetched": 0,
+    "last_matched": 0,
+    "last_error": "",
+}
+
+
+def record_poller_run(report: dict) -> None:
+    with _POLLER_STATE_LOCK:
+        _POLLER_STATE["last_run_at"] = utcnow().isoformat()[:19].replace("T", " ") + " UTC"
+        _POLLER_STATE["last_source"] = str(report.get("source", "none"))
+        _POLLER_STATE["last_ok"] = bool(report.get("ok"))
+        _POLLER_STATE["last_fetched"] = int(report.get("fetched", 0) or 0)
+        _POLLER_STATE["last_matched"] = int(report.get("matched", 0) or 0)
+        _POLLER_STATE["last_error"] = str(report.get("error", "") or "")
+
+
+def get_poller_status() -> dict:
+    with _POLLER_STATE_LOCK:
+        snap = dict(_POLLER_STATE)
+    snap["background_enabled"] = os.environ.get("ENABLE_WEB_POLLER", "").strip().lower() in ("1", "true", "yes", "on")
+    snap["running"] = bool(_web_poller_started)
+    return snap
