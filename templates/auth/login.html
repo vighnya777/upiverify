@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Admin Login — UPI Auto-Verify{% endblock %}
+
+{% block shell %}
+<div class="login-shell">
+  <section class="login-brand">
+    <div>
+      <div class="brand" style="margin-bottom:2rem;">
+        <span class="brand-dot"></span> UPI Auto-Verify
+      </div>
+      <h1>Automate UPI Payment Verification in Real-Time</h1>
+      <p>
+        Self-hosted zero-fee reconciliation with unique paise allocation, 10-second Gmail IMAP scanning,
+        strict sender whitelisting, and tamper-proof UTR audit logs.
+      </p>
+    </div>
+    <div class="trust-pills">
+      <span class="trust-pill">Fernet Encrypted IMAP</span>
+      <span class="trust-pill">Brute-Force Lockout</span>
+      <span class="trust-pill">CSRF Protected</span>
+    </div>
+  </section>
+
+  <section class="login-panel">
+    <h2 style="margin:0 0 0.25rem;font-size:1.5rem;">Welcome back</h2>
+    <p class="muted" style="margin:0 0 1.5rem;font-size:0.9rem;">Sign in to access your administrator dashboard</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('auth.login', next=request.args.get('next', '')) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="field">
+        <label for="username">Username or Email</label>
+        <input id="username" name="username" type="text" required autocomplete="username" placeholder="admin">
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="input-wrap">
+          <input id="password" name="password" type="password" required autocomplete="current-password" placeholder="••••••••••••">
+          <button type="button" class="eye-btn" onclick="const p=document.getElementById('password');p.type=p.type==='password'?'text':'password';this.textContent=p.type==='password'?'Show':'Hide';">Show</button>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;font-size:0.86rem;">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:#475569;">
+          <input type="checkbox" name="remember"> Remember session (7 days)
+        </label>
+        <a href="{{ url_for('orders.home') }}" class="link" style="font-size:0.84rem;">Checkout →</a>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block">Sign In to Admin</button>
+    </form>
+
+    <p class="center muted" style="font-size:0.78rem;margin-top:1.5rem;">
+      SECURE ADMIN LOGIN · Authorized Personnel Only
+    </p>
+  </section>
+</div>
+{% endblock %}
