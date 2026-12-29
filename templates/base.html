@@ -8,7 +8,7 @@
 </head>
 <body>
   {% set logged_in = session.get('admin_username') %}
-  {% set is_admin = logged_in and (session.get('admin_role', '')|lower in ('admin', 'superadmin')) %}
+  {% set is_admin = logged_in and (session.get('admin_role', '')|lower in ('admin', 'superadmin')) and session.get('admin_privilege_verified', True) %}
   {% block shell %}
     <header class="nav">
       <div class="nav-inner">
@@ -20,20 +20,18 @@
         </a>
         <nav class="nav-links desktop-only" aria-label="Primary navigation">
           <a href="{{ url_for('orders.home') }}">Pay</a>
-          <a href="{{ url_for('docs.api_docs') }}">API Docs</a>
+          <a href="/docs">API Docs</a>
           {% if logged_in %}
-            <a href="{{ url_for('portal.index') }}">API Keys</a>
+            <a href="/portal">API Keys</a>
             {% if is_admin %}
-              <a href="{{ url_for('review.payments') }}">Dashboard</a>
-              <a href="{{ url_for('settings.index') }}">Settings</a>
+              <a href="/admin/dashboard">Dashboard</a>
             {% endif %}
             <form method="POST" action="{{ url_for('auth.logout') }}" style="margin:0;display:inline;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button type="submit" class="link-btn">Sign Out</button>
+              <button type="submit" class="link-btn">Logout</button>
             </form>
           {% else %}
-            <a href="{{ url_for('auth.login') }}">Admin Login</a>
-            <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-sm">Register</a>
+            <a href="{{ url_for('auth.login') }}" class="btn btn-primary btn-sm">Login</a>
           {% endif %}
         </nav>
         <button type="button" id="nav-toggle" class="hamburger-btn mobile-only" aria-label="Open menu" aria-expanded="false" aria-controls="public-drawer">
@@ -56,17 +54,14 @@
         </div>
         <nav class="drawer-links">
           <a class="sidebar-link" href="{{ url_for('orders.home') }}">Pay</a>
-          <a class="sidebar-link" href="{{ url_for('docs.api_docs') }}">API Docs</a>
+          <a class="sidebar-link" href="/docs">API Docs</a>
           {% if logged_in %}
-            <a class="sidebar-link" href="{{ url_for('portal.index') }}">API Keys</a>
+            <a class="sidebar-link" href="/portal">API Keys</a>
             {% if is_admin %}
-              <a class="sidebar-link" href="{{ url_for('review.payments') }}">Dashboard</a>
-              <a class="sidebar-link" href="{{ url_for('review.unmatched') }}">Unmatched</a>
-              <a class="sidebar-link" href="{{ url_for('settings.index') }}">Settings</a>
+              <a class="sidebar-link" href="/admin/dashboard">Dashboard</a>
             {% endif %}
           {% else %}
-            <a class="sidebar-link" href="{{ url_for('auth.login') }}">Admin Login</a>
-            <a class="sidebar-link active" href="{{ url_for('auth.register') }}">Register</a>
+            <a class="sidebar-link active" href="{{ url_for('auth.login') }}">Login</a>
           {% endif %}
         </nav>
       </div>
@@ -76,7 +71,7 @@
           <div class="muted" style="font-size:0.78rem;margin-bottom:0.65rem;">{{ logged_in }} · {{ session.get('admin_role', 'merchant') }}</div>
           <form method="POST" action="{{ url_for('auth.logout') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="btn btn-outline btn-sm" style="width:100%;">Sign Out</button>
+            <button type="submit" class="btn btn-outline btn-sm" style="width:100%;">Logout</button>
           </form>
         </div>
       {% endif %}
