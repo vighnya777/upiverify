@@ -47,9 +47,9 @@
 
   <main class="admin-main">
     <div class="header-row">
-      <div>
-        <h1 style="margin:0 0 4px;">UPI, IMAP, MailSetu &amp; Webhook Settings</h1>
-        <p class="muted" style="margin:0;font-size:0.88rem;">Gmail IMAP reads bank alerts · MailSetu sends receipts · API &amp; HMAC Webhook connect VidyaSetu.</p>
+      <div style="min-width:0;">
+        <h1 style="margin:0 0 4px;">UPI &amp; MailSetu Settings</h1>
+        <p class="muted" style="margin:0;font-size:0.86rem;">MailSetu REST reads bank alerts &amp; sends receipts over HTTPS (Render-safe) · Direct Gmail IMAP is optional fallback.</p>
       </div>
     </div>
 
@@ -63,43 +63,13 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
       <div class="settings-grid">
-        <!-- Card 1: UPI + Gmail IMAP -->
+        <!-- Card 1: MailSetu REST Reader & Sender (Primary for Render) -->
         <div class="card">
-          <h2 style="margin-top:0;font-size:1.15rem;">UPI &amp; Gmail IMAP Reader</h2>
+          <h2 style="margin-top:0;font-size:1.12rem;">MailSetu REST Reader &amp; Sender</h2>
           <div class="toggle-box">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-              <input type="checkbox" name="is_enabled" {% if setting.is_enabled %}checked{% endif %}>
-              Enable UPI Payments &amp; Auto-Verification
-            </label>
-          </div>
-
-          <div class="field">
-            <label for="upi_id">UPI ID (VPA)</label>
-            <input id="upi_id" name="upi_id" type="text" value="{{ setting.upi_id }}" placeholder="merchant@okaxis">
-          </div>
-          <div class="field">
-            <label for="payee_name">Payee Name</label>
-            <input id="payee_name" name="payee_name" type="text" value="{{ setting.payee_name }}" placeholder="My Organization">
-          </div>
-          <div class="field">
-            <label for="imap_email">Gmail IMAP Email (Reads Bank/FamPay Alerts)</label>
-            <input id="imap_email" name="imap_email" type="email" value="{{ setting.imap_email }}" placeholder="alerts@gmail.com">
-          </div>
-          <div class="field">
-            <label for="imap_app_password">Gmail App Password (Fernet Encrypted)</label>
-            <input id="imap_app_password" name="imap_app_password" type="password" autocomplete="new-password"
-                   placeholder="{% if setting.has_app_password %}•••••••••••••••• (saved — leave blank to keep){% else %}Enter 16-character Gmail App Password{% endif %}">
-            <small class="muted">Never shown in plain text. Status: <strong>{% if setting.has_app_password %}Encrypted &amp; saved{% else %}Not set{% endif %}</strong></small>
-          </div>
-        </div>
-
-        <!-- Card 2: MailSetu Outbound Email API -->
-        <div class="card">
-          <h2 style="margin-top:0;font-size:1.15rem;">MailSetu Email Sender</h2>
-          <div class="toggle-box">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-              <input type="checkbox" name="mailsetu_enabled" {% if setting.mailsetu_enabled %}checked{% endif %}>
-              Enable MailSetu Receipts &amp; Late-Review Alerts
+            <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">
+              <input type="checkbox" name="mailsetu_enabled" {% if setting.mailsetu_enabled %}checked{% endif %} style="margin-top:2px;">
+              <span>Enable MailSetu Receipts &amp; HTTPS Inbox Reading (Primary on Render)</span>
             </label>
           </div>
 
@@ -122,7 +92,7 @@
               </select>
             </div>
             <div class="field">
-              <label for="mailsetu_smtp_id">SMTP ID (SMTP mode)</label>
+              <label for="mailsetu_smtp_id">Account / SMTP ID</label>
               <input id="mailsetu_smtp_id" name="mailsetu_smtp_id" type="text" value="{{ setting.mailsetu_smtp_id }}" placeholder="1">
             </div>
           </div>
@@ -141,15 +111,45 @@
             <input id="mailsetu_webhook_url" name="mailsetu_webhook_url" type="url" value="{{ setting.mailsetu_webhook_url }}" placeholder="https://yourdomain.com/hooks/mailsetu">
           </div>
         </div>
+
+        <!-- Card 2: UPI & Optional Direct Gmail IMAP Fallback -->
+        <div class="card">
+          <h2 style="margin-top:0;font-size:1.12rem;">UPI &amp; Direct IMAP Fallback</h2>
+          <div class="toggle-box">
+            <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">
+              <input type="checkbox" name="is_enabled" {% if setting.is_enabled %}checked{% endif %} style="margin-top:2px;">
+              <span>Enable UPI Payments &amp; Auto-Verification</span>
+            </label>
+          </div>
+
+          <div class="field">
+            <label for="upi_id">UPI ID (VPA)</label>
+            <input id="upi_id" name="upi_id" type="text" value="{{ setting.upi_id }}" placeholder="merchant@okaxis">
+          </div>
+          <div class="field">
+            <label for="payee_name">Payee Name</label>
+            <input id="payee_name" name="payee_name" type="text" value="{{ setting.payee_name }}" placeholder="My Organization">
+          </div>
+          <div class="field">
+            <label for="imap_email">Gmail IMAP Email (optional fallback)</label>
+            <input id="imap_email" name="imap_email" type="email" value="{{ setting.imap_email }}" placeholder="alerts@gmail.com">
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label for="imap_app_password">Gmail App Password (optional, encrypted)</label>
+            <input id="imap_app_password" name="imap_app_password" type="password" autocomplete="new-password"
+                   placeholder="{% if setting.has_app_password %}•••••••••••••••• (saved — leave blank to keep){% else %}Leave blank when using MailSetu REST{% endif %}">
+            <small class="muted">Status: <strong>{% if setting.has_app_password %}Encrypted &amp; saved{% else %}Not set{% endif %}</strong></small>
+          </div>
+        </div>
       </div>
 
       <!-- Card 3: External App Integration (VidyaSetu API Key + HMAC-SHA256 Webhook) -->
-      <div class="card" style="margin:0 0 1.35rem;max-width:none;">
-        <h2 style="margin-top:0;font-size:1.15rem;">External App Integration (VidyaSetu API &amp; HMAC-SHA256 Webhook)</h2>
+      <div class="card" style="margin:0 0 1.25rem;max-width:none;">
+        <h2 style="margin-top:0;font-size:1.12rem;">External App Integration (VidyaSetu API &amp; HMAC-SHA256 Webhook)</h2>
         <div class="toggle-box">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-            <input type="checkbox" name="webhook_enabled" {% if setting.webhook_enabled %}checked{% endif %}>
-            Send HMAC-SHA256 Signed Webhooks on Payment Events (payment.paid, payment.late, payment.rejected)
+          <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">
+            <input type="checkbox" name="webhook_enabled" {% if setting.webhook_enabled %}checked{% endif %} style="margin-top:2px;">
+            <span>Send HMAC-SHA256 Signed Webhooks on Payment Events (payment.paid, payment.late, payment.rejected)</span>
           </label>
         </div>
         <div class="field-row">
@@ -172,7 +172,7 @@
         </div>
       </div>
 
-      <div style="margin-bottom:1.5rem;">
+      <div style="margin-bottom:1.35rem;">
         <button type="submit" class="btn btn-primary">Save All Settings</button>
       </div>
     </form>
@@ -180,17 +180,21 @@
     <div class="settings-grid">
       <div class="card">
         <h2 style="margin-top:0;font-size:1.1rem;">Connection Diagnostics</h2>
-        <p class="muted" style="font-size:0.85rem;margin-top:0;">Verify Gmail IMAP, MailSetu email delivery, and HMAC-SHA256 Payment Webhook.</p>
-        <div class="btn-row" style="margin-bottom:1rem;">
-          <form method="POST" action="{{ url_for('settings.test_imap') }}" style="flex:1;">
+        <p class="muted" style="font-size:0.84rem;margin-top:0;">Test MailSetu REST inbox reading, outbound email sending, direct IMAP fallback, and Payment Webhook.</p>
+        <div class="btn-row" style="margin-bottom:0.85rem;">
+          <form method="POST" action="{{ url_for('settings.test_inbox') }}" style="flex:1;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="btn btn-dark" style="width:100%;">Test Gmail IMAP</button>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Test MailSetu Inbox</button>
           </form>
           <form method="POST" action="{{ url_for('settings.test_webhook') }}" style="flex:1;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="btn btn-outline" style="width:100%;">Test Payment Webhook</button>
+            <button type="submit" class="btn btn-outline" style="width:100%;">Test Webhook</button>
           </form>
         </div>
+        <form method="POST" action="{{ url_for('settings.test_imap') }}" style="margin-bottom:0.9rem;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn btn-dark btn-sm">Test Direct Gmail IMAP (Fallback)</button>
+        </form>
         <hr class="sep">
         <form method="POST" action="{{ url_for('settings.test_mailsetu') }}" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

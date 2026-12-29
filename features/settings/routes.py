@@ -1,11 +1,11 @@
-"""Admin settings routes (GET/POST UPI + MailSetu + API/Webhook settings, IMAP/MailSetu/Webhook tests)."""
+"""Admin settings routes (GET/POST UPI + MailSetu + API/Webhook settings, diagnostic self-tests)."""
 
 from __future__ import annotations
 
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from extensions import get_session
-from features.mail.service import send_test_mailsetu_email
+from features.mail.service import send_test_mailsetu_email, check_mailsetu_inbox
 from features.settings.service import check_imap_connection, get_or_create_settings, update_settings
 from features.webhook.service import send_test_webhook
 from shared.security import admin_required, csrf_protected, get_csrf_token
@@ -77,6 +77,16 @@ def index():
 def test_imap():
     with get_session() as db:
         ok, msg = check_imap_connection(db, admin_username=session["admin_username"])
+    flash(msg, "success" if ok else "danger")
+    return redirect(url_for("settings.index"))
+
+
+@settings_bp.route("/testinbox", methods=["POST"])
+@admin_required
+@csrf_protected
+def test_inbox():
+    with get_session() as db:
+        ok, msg = check_mailsetu_inbox(db, admin_username=session["admin_username"])
     flash(msg, "success" if ok else "danger")
     return redirect(url_for("settings.index"))
 
