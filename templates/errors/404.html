@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}404 Page Not Found — UPI Auto-Verify{% endblock %}
+
+{% block content %}
+<div class="card error-card">
+  <div class="error-code">404</div>
+  <h1 style="margin:0 0 0.5rem;font-size:1.45rem;">Page Not Found</h1>
+  <p class="muted" style="margin:0 0 1.5rem;">The payment link or page you requested does not exist or may have been moved.</p>
+  <div class="btn-row" style="justify-content:center;">
+    <a href="{{ url_for('orders.home') }}" class="btn btn-primary">Back to Pay</a>
+    <a href="/docs" class="btn btn-outline">API Docs</a>
+  </div>
+</div>
+{% endblock %}

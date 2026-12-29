@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import os
-from flask import Flask, jsonify
+from flask import Flask, jsonify, render_template, request
+from sqlalchemy import text
 
 from config import Config, normalize_database_url
 from extensions import create_tables, get_session, init_db
 from features.auth.routes import auth_bp
-from features.docs.routes import docs_bp
 from features.auth.service import ensure_default_admin
+from features.docs.routes import docs_bp
 from features.orders.routes import orders_bp
-from features.poller.service import start_web_poller_if_enabled
-from features.review.routes import review_bp
+from features.poller.service import get_poller_status, start_web_poller_if_enabled
+from features.portal.routes import portal_bp
+from features.review.routes import admin_bp, review_bp
 from features.settings.routes import settings_bp
 from features.settings.service import get_or_create_settings
 from features.webhook.routes import webhook_bp
+from shared.security import get_csrf_token
 
 
 def create_app(database_url: str | None = None) -> Flask:
@@ -40,14 +43,57 @@ def create_app(database_url: str | None = None) -> Flask:
     app.register_blueprint(settings_bp)
     app.register_blueprint(orders_bp)
     app.register_blueprint(review_bp)
+    app.register_blueprint(admin_bp)
     app.register_blueprint(webhook_bp)
     app.register_blueprint(docs_bp)
+    app.register_blueprint(portal_bp)
+
+    @app.context_processor
+    def inject_csrf():
+        return {"csrf_token": get_csrf_token()}
 
     @app.route("/healthz")
     def healthz():
-        return jsonify({"status": "ok"})
+        return jsonify({"status": "ok", "poller": get_poller_status()})
 
-    start_web_poller_if_enabled(app.config.get('POLL_INTERVAL_SECONDS', 15))
+    @app.route("/status")
+    def public_status():
+        db_ok = True
+        gateway_enabled = False
+        try:
+            with get_session() as db:
+                db.execute(text("SELECT 1"))
+                st = get_or_create_settings(db)
+                gateway_enabled = bool(st.is_enabled and st.upi_id)
+        except Exception:
+            db_ok = False
+        return render_template(
+            "status/status.html",
+            db_ok=db_ok,
+            gateway_enabled=gateway_enabled,
+            poller=get_poller_status(),
+            is_admin_view=False,
+        )
+
+    @app.errorhandler(403)
+    def handle_403(err):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": str(getattr(err, "description", "Forbidden")), "status": 403}), 403
+        return render_template("errors/403.html", message=getattr(err, "description", "Admin privileges required.")), 403
+
+    @app.errorhandler(404)
+    def handle_404(err):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Endpoint or resource not found.", "status": 404}), 404
+        return render_template("errors/404.html"), 404
+
+    @app.errorhandler(500)
+    def handle_500(err):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Internal server error.", "status": 500}), 500
+        return render_template("errors/500.html"), 500
+
+    start_web_poller_if_enabled(app.config.get("POLL_INTERVAL_SECONDS", 15))
     return app
 
 

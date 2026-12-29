@@ -1,0 +1,85 @@
+{% extends "_admin_shell.html" if is_admin_view else "base.html" %}
+{% set active_nav = 'status' %}
+{% block title %}System Status — UPI Auto-Verify{% endblock %}
+{% block breadcrumb %}<span>System Status</span>{% endblock %}
+
+{% macro status_body() %}
+<div class="header-row">
+  <div>
+    <h1 style="margin:0 0 6px;font-size:1.55rem;letter-spacing:-0.02em;">System Health &amp; Poller Status</h1>
+    <span class="live-pill">
+      <span class="live-dot"></span>
+      {% if db_ok %}All Core Systems Operational{% else %}Database Attention Required{% endif %}
+    </span>
+  </div>
+  {% if is_admin_view %}
+    <form method="POST" action="/admin/payments/poll" style="margin:0;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="/admin/status">
+      <button type="submit" class="btn btn-primary">Run Poller Now</button>
+    </form>
+  {% endif %}
+</div>
+
+<div class="status-grid">
+  <div class="kpi-card">
+    <div class="kpi-head">
+      <div class="kpi-label">Database</div>
+      <span class="badge {% if db_ok %}badge-paid{% else %}badge-failed{% endif %}">{% if db_ok %}Healthy{% else %}Down{% endif %}</span>
+    </div>
+    <div class="kpi-value" style="font-size:1.2rem;">{% if db_ok %}Connected{% else %}Error{% endif %}</div>
+    <div class="kpi-sub">SQLAlchemy pool active</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-head">
+      <div class="kpi-label">UPI Gateway</div>
+      <span class="badge {% if gateway_enabled %}badge-paid{% else %}badge-late_paid{% endif %}">{% if gateway_enabled %}Enabled{% else %}Paused{% endif %}</span>
+    </div>
+    <div class="kpi-value" style="font-size:1.2rem;">{% if gateway_enabled %}Accepting UPI{% else %}Disabled{% endif %}</div>
+    <div class="kpi-sub">{% if is_admin_view and st_info.upi_id %}VPA: {{ st_info.upi_id }}{% else %}Dynamic QR &amp; unique-paise matching{% endif %}</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-head">
+      <div class="kpi-label">Email Poller</div>
+      <span class="badge {% if poller.running or poller.last_ok %}badge-paid{% elif poller.last_ok is sameas false %}badge-failed{% else %}badge-pending{% endif %}">
+        {% if poller.running %}Running{% elif poller.last_ok %}Ready{% elif poller.last_ok is sameas false %}Error{% else %}Idle{% endif %}
+      </span>
+    </div>
+    <div class="kpi-value" style="font-size:1.2rem;">{{ poller.last_source|upper if poller.last_source != 'none' else 'Standby' }}</div>
+    <div class="kpi-sub">
+      {% if poller.last_run_at %}Last check: {{ poller.last_run_at }}{% else %}Interval: {{ poller.interval_seconds }}s{% endif %}
+    </div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-head">
+      <div class="kpi-label">REST API v1</div>
+      <span class="badge badge-paid">Online</span>
+    </div>
+    <div class="kpi-value" style="font-size:1.2rem;">/api/health</div>
+    <div class="kpi-sub"><a href="/docs" class="link">View API Docs →</a></div>
+  </div>
+</div>
+
+{% if is_admin_view and st_info %}
+<div class="card" style="margin:0;max-width:none;">
+  <h2 style="margin-top:0;font-size:1.08rem;">Integration &amp; Security Diagnostics</h2>
+  <div class="table-wrap" style="box-shadow:none;">
+    <table class="table">
+      <tbody>
+        <tr><th>MailSetu HTTPS Reader &amp; Receipts</th><td><span class="badge {% if st_info.mailsetu_enabled %}badge-paid{% else %}badge-pending{% endif %}">{% if st_info.mailsetu_enabled %}Configured{% else %}Not Configured{% endif %}</span></td></tr>
+        <tr><th>Direct Gmail IMAP Fallback</th><td><span class="badge {% if st_info.imap_configured %}badge-paid{% else %}badge-pending{% endif %}">{% if st_info.imap_configured %}Configured{% else %}Not Set{% endif %}</span></td></tr>
+        <tr><th>VidyaSetu HMAC-SHA256 Webhook</th><td><span class="badge {% if st_info.webhook_enabled %}badge-paid{% else %}badge-pending{% endif %}">{% if st_info.webhook_enabled %}Active{% else %}Disabled{% endif %}</span></td></tr>
+        <tr><th>Admin Email OTP Privilege Guard</th><td><span class="badge {% if st_info.admin_otp_enabled %}badge-paid{% else %}badge-late_paid{% endif %}">{% if st_info.admin_otp_enabled %}Enforced{% else %}Optional{% endif %}</span></td></tr>
+        <tr><th>Last Poller Telemetry</th><td>Fetched: <strong>{{ poller.last_fetched }}</strong> · Matched: <strong>{{ poller.last_matched }}</strong>{% if poller.last_error %} · <span style="color:#b91c1c;">{{ poller.last_error }}</span>{% endif %}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% block admin_content %}{{ status_body() }}{% endblock %}
+{% block content %}{{ status_body() }}{% endblock %}

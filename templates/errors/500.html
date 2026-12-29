@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}500 Server Error — UPI Auto-Verify{% endblock %}
+
+{% block content %}
+<div class="card error-card">
+  <div class="error-code" style="color:#d97706;">500</div>
+  <h1 style="margin:0 0 0.5rem;font-size:1.45rem;">Something Went Wrong</h1>
+  <p class="muted" style="margin:0 0 1.5rem;">We encountered an unexpected error while processing your request. Please try again in a moment.</p>
+  <div class="btn-row" style="justify-content:center;">
+    <a href="{{ url_for('orders.home') }}" class="btn btn-primary">Return Home</a>
+    <a href="/status" class="btn btn-outline">Check System Status</a>
+  </div>
+</div>
+{% endblock %}
