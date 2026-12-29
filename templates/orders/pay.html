@@ -2,49 +2,74 @@
 {% block title %}Pay ₹{{ order.unique_amount }} — UPI Auto-Verify{% endblock %}
 
 {% block content %}
+{% set upi_qs = order.upi_uri.split('?', 1)[1] if '?' in order.upi_uri else '' %}
 <div id="upi-tracker"
      class="mobile-frame"
      data-expires-at="{{ order.expires_at }}"
      data-status-url="{{ url_for('orders.status_json', order_id=order.id) }}"
      data-receipt-url="{{ url_for('orders.receipt', order_id=order.id) }}">
   <div class="mobile-hero">
-    <div style="font-weight:800;font-size:1rem;">UPI Auto-Verify</div>
-    <small style="color:#c7d2fe;">Order {{ order.id }} · Ref {{ order.reference_id }}</small>
+    <div style="font-weight:800;font-size:1.05rem;letter-spacing:-0.01em;">UPI Auto-Verify Checkout</div>
+    <small style="color:#d1fae5;">Order {{ order.id }} · Ref {{ order.reference_id }}</small>
   </div>
 
   <div class="mobile-body center">
     {% if order.status == 'PENDING' %}
+      <div style="margin-bottom:0.65rem;">
+        <span class="live-pill" role="status" aria-live="polite">
+          <span class="live-dot" aria-hidden="true"></span>
+          Live · Waiting for payment
+        </span>
+      </div>
+
       <div class="amount-value">₹{{ order.unique_amount }}</div>
-      <div class="paise-pill">Exact Paise for Auto-Verify (Base ₹{{ order.base_amount }})</div>
+      <div class="paise-pill">Pay exact amount for Auto-Verify (Base ₹{{ order.base_amount }})</div>
 
       <div class="qr-wrap">
-        <img class="qr-img" src="{{ url_for('orders.qr', order_id=order.id) }}" alt="UPI QR">
+        <img class="qr-img" src="{{ url_for('orders.qr', order_id=order.id) }}" alt="UPI QR code for ₹{{ order.unique_amount }}">
       </div>
 
-      <p id="upi-countdown" class="countdown">Expires in 15:00</p>
+      <div>
+        <span id="upi-countdown" class="countdown-pill" aria-live="polite">Expires in 15:00</span>
+      </div>
 
-      <div class="btn-row" style="margin-bottom:0.75rem;">
+      <div class="upi-apps-grid" aria-label="Pay directly with UPI apps">
+        <a class="upi-app-btn" href="tez://upi/pay?{{ upi_qs }}">
+          <span class="upi-app-dot" style="background:#1a73e8;" aria-hidden="true"></span>
+          <span>GPay</span>
+        </a>
+        <a class="upi-app-btn" href="phonepe://pay?{{ upi_qs }}">
+          <span class="upi-app-dot" style="background:#5f259f;" aria-hidden="true"></span>
+          <span>PhonePe</span>
+        </a>
+        <a class="upi-app-btn" href="paytmmp://pay?{{ upi_qs }}">
+          <span class="upi-app-dot" style="background:#00baf2;" aria-hidden="true"></span>
+          <span>Paytm</span>
+        </a>
+      </div>
+
+      <a class="btn btn-primary btn-block" href="{{ order.upi_uri }}">Open Any UPI App · ₹{{ order.unique_amount }}</a>
+
+      <div class="btn-row" style="margin-top:0.65rem;">
         {% if upi_id %}
-          <button type="button" class="btn btn-outline btn-sm" data-copy="{{ upi_id }}">Copy UPI ID</button>
+          <button type="button" class="btn btn-outline btn-sm" data-copy="{{ upi_id }}" data-copy-label="UPI ID">Copy UPI ID</button>
         {% endif %}
-        <button type="button" class="btn btn-outline btn-sm" data-copy="{{ order.unique_amount }}">Copy Amount</button>
+        <button type="button" class="btn btn-outline btn-sm" data-copy="{{ order.unique_amount }}" data-copy-label="Amount">Copy Amount</button>
       </div>
-
-      <a class="btn btn-primary btn-block" href="{{ order.upi_uri }}">Open UPI App to Pay ₹{{ order.unique_amount }}</a>
 
       <hr class="sep">
 
       <form method="POST" action="{{ url_for('orders.utr', order_id=order.id) }}" class="left">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <label for="utr" style="display:block;font-size:0.84rem;font-weight:600;margin-bottom:6px;color:#475569;">
-          Enter 12-digit UTR if not auto-verified
+        <label for="utr" style="display:block;font-size:0.84rem;font-weight:600;margin-bottom:6px;color:#334155;">
+          Already paid? Enter 12-digit UTR to speed up verification
         </label>
         <div class="inline-form">
-          <input id="utr" name="utr" type="text" required pattern="[A-Za-z0-9]{10,22}" placeholder="12-digit UTR">
+          <input id="utr" name="utr" type="text" required pattern="[A-Za-z0-9]{10,22}" placeholder="e.g. 412345678901">
           <button type="submit" class="btn btn-dark">Verify</button>
         </div>
       </form>
-      <p class="muted" style="font-size:0.76rem;margin:0.85rem 0 0;">Waiting for payment… Do not close this screen</p>
+      <p class="muted" style="font-size:0.76rem;margin:0.85rem 0 0;">Auto-checking every 5 seconds · Keep this screen open</p>
       <script src="{{ url_for('static', filename='js/pay.js') }}"></script>
     {% else %}
       <div class="status-anim status-anim-inline">
