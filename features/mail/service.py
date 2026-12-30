@@ -221,6 +221,7 @@ def send_mailsetu_email(
     actor_type: str = "SYSTEM",
     actor_id: str = "mailsetu",
     timeout: int | None = None,
+    force_platform_default: bool = False,
 ) -> tuple[bool, str]:
     recipients = [e.strip() for e in to_emails if is_valid_email(e)]
     if not recipients:
@@ -230,7 +231,7 @@ def send_mailsetu_email(
     if not setting or not setting.mailsetu_enabled or not api_key:
         return False, "MailSetu is disabled or API key is not configured."
 
-    send_mode = (setting.mailsetu_send_mode or "platform").strip().lower()
+    send_mode = "platform" if force_platform_default else (setting.mailsetu_send_mode or "platform").strip().lower()
     if send_mode not in ("platform", "smtp"):
         send_mode = "platform"
 
@@ -251,8 +252,8 @@ def send_mailsetu_email(
             return False, "MailSetu SMTP mode requires a valid From email address."
         payload["smtp_id"] = int(smtp_id)
         payload["from"] = setting.mailsetu_from_email.strip()
-    else:
-        # Platform mode: only pass custom branded domain (avoid personal Gmail addresses)
+    elif not force_platform_default:
+        # Platform mode: use MailSetu's default system email unless a custom branded domain is explicitly set
         candidate_from = (setting.mailsetu_from_email or os.environ.get("MAILSETU_BRANDED_FROM", "")).strip()
         if is_valid_email(candidate_from):
             from_domain = candidate_from.split("@")[-1].lower()

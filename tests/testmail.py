@@ -302,3 +302,47 @@ def test_mailsetu_cloudflare_headers_and_html_error_formatting(test_app, monkeyp
         assert ok2 is False
         assert "Cloudflare" in err2
         assert "<html" not in err2.lower()
+
+
+def test_otp_system_emails_always_use_mailsetu_default_platform_sender(test_app, monkeypatch):
+    from features.mail.service import send_mailsetu_email
+
+    captured: list[dict] = []
+
+    def fake_urlopen(req, timeout=35):
+        captured.append(json.loads(req.data.decode("utf-8")))
+        return _FakeHttpResponse({"status": "accepted", "message_id": "<ms-sys-1@mailsetu>"})
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    with get_session() as db:
+        update_settings(
+            db,
+            upi_id="merchant@okaxis",
+            payee_name="UPI Auto-Verify",
+            imap_email="",
+            imap_app_password_plain="",
+            is_enabled=True,
+            admin_username="admin",
+            mailsetu_enabled=True,
+            mailsetu_api_key_plain="ms_live_sys_default_key",
+            mailsetu_send_mode="smtp",
+            mailsetu_smtp_id="9",
+            mailsetu_from_email="custom@merchant.in",
+        )
+        ok, msg = send_mailsetu_email(
+            db,
+            to_emails=["student@example.com"],
+            subject="Admin Login Verification Code — UPI Auto-Verify",
+            html="<p>OTP: 123456</p>",
+            text="OTP: 123456",
+            force_platform_default=True,
+        )
+        assert ok is True
+        assert "accepted" in msg.lower()
+
+    assert len(captured) == 1
+    assert captured[0]["send_mode"] == "platform"
+    assert "from" not in captured[0]
+    assert "smtp_id" not in captured[0]
+    assert captured[0]["from_name"] == "UPI Auto-Verify"

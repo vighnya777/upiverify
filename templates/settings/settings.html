@@ -42,9 +42,10 @@
         <div class="field">
           <label for="mailsetu_send_mode">Send Mode</label>
           <select id="mailsetu_send_mode" name="mailsetu_send_mode">
-            <option value="platform" {% if setting.mailsetu_send_mode == 'platform' %}selected{% endif %}>Platform Mail</option>
+            <option value="platform" {% if setting.mailsetu_send_mode == 'platform' %}selected{% endif %}>MailSetu Default System Email (Recommended)</option>
             <option value="smtp" {% if setting.mailsetu_send_mode == 'smtp' %}selected{% endif %}>Custom SMTP</option>
           </select>
+          <small class="muted">OTP &amp; system emails always use MailSetu's default system email automatically.</small>
         </div>
         <div class="field">
           <label for="mailsetu_smtp_id">Account / SMTP ID</label>

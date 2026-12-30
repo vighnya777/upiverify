@@ -80,6 +80,7 @@ def _issue_verification(session: Session, user: AdminUser, verify_base_url: str)
         text=text,
         actor_type="SYSTEM",
         actor_id="registration",
+        force_platform_default=True,
     )
 
     # Safe invalidation: only supersede prior unexpired codes AFTER the new email is confirmed sent/accepted
@@ -347,6 +348,7 @@ def issue_admin_login_otp(
         text=text_body,
         actor_type="ADMIN",
         actor_id=user.username,
+        force_platform_default=True,
     )
     # Safe invalidation: only supersede existing active OTP if new email is confirmed sent/accepted
     if sent:
