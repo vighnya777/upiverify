@@ -15,15 +15,16 @@
 
   <div class="mobile-body center">
     {% if order.status == 'PENDING' %}
-      <div style="margin-bottom:0.65rem;">
-        <span class="live-pill" role="status" aria-live="polite">
-          <span class="live-dot" aria-hidden="true"></span>
-          Live · Waiting for payment
-        </span>
+      <div class="verifying-banner" id="verifying-banner" role="status" aria-live="polite">
+        <span class="verify-spinner" aria-hidden="true"></span>
+        <div class="verifying-copy">
+          <strong id="verifying-title">Verifying payment…</strong>
+          <small id="verifying-sub">Instant MailSetu webhook active · Live check every 2s</small>
+        </div>
       </div>
 
       <div class="amount-value">₹{{ order.unique_amount }}</div>
-      <div class="paise-pill">Pay exact amount for Auto-Verify (Base ₹{{ order.base_amount }})</div>
+      <div class="paise-pill">Pay exact amount for Instant Auto-Verify (Base ₹{{ order.base_amount }})</div>
 
       <div class="qr-wrap">
         <img class="qr-img" src="{{ url_for('orders.qr', order_id=order.id) }}" alt="UPI QR code for ₹{{ order.unique_amount }}">
@@ -52,24 +53,24 @@
 
       <div class="btn-row" style="margin-top:0.65rem;">
         {% if upi_id %}
-          <button type="button" class="btn btn-outline btn-sm" data-copy="{{ upi_id }}" data-copy-label="UPI ID">Copy UPI ID</button>
+          <button type="button" class="btn btn-outline btn-sm" data-copy="{{ upi_id }}" data-copy-label="UPI ID copied">Copy UPI ID</button>
         {% endif %}
-        <button type="button" class="btn btn-outline btn-sm" data-copy="{{ order.unique_amount }}" data-copy-label="Amount">Copy Amount</button>
+        <button type="button" class="btn btn-outline btn-sm" data-copy="{{ order.unique_amount }}" data-copy-label="Amount copied">Copy Amount</button>
       </div>
 
       <hr class="sep">
 
-      <form method="POST" action="{{ url_for('orders.utr', order_id=order.id) }}" class="left">
+      <form id="utr-verify-form" method="POST" action="{{ url_for('orders.utr', order_id=order.id) }}" class="left">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label for="utr" style="display:block;font-size:0.84rem;font-weight:600;margin-bottom:6px;color:#334155;">
-          Already paid? Enter 12-digit UTR to speed up verification
+          Already paid? Enter 12-digit UTR for instant manual match
         </label>
         <div class="inline-form">
-          <input id="utr" name="utr" type="text" required pattern="[A-Za-z0-9]{10,22}" placeholder="e.g. 412345678901">
-          <button type="submit" class="btn btn-dark">Verify</button>
+          <input id="utr" name="utr" type="text" required pattern="[A-Za-z0-9]{10,22}" placeholder="e.g. 412345678901" autocomplete="off">
+          <button type="submit" class="btn btn-dark">Verify UTR</button>
         </div>
       </form>
-      <p class="muted" style="font-size:0.76rem;margin:0.85rem 0 0;">Auto-checking every 5 seconds · Keep this screen open</p>
+      <p class="muted" style="font-size:0.76rem;margin:0.85rem 0 0;">Auto-checking every 2 seconds · Auto-redirects to receipt on PAID</p>
       <script src="{{ url_for('static', filename='js/pay.js') }}"></script>
     {% else %}
       <div class="status-anim status-anim-inline">

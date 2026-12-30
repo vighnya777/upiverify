@@ -1,21 +1,4 @@
 (function () {
-  document.querySelectorAll("[data-copy]").forEach(function (btn) {
-    btn.addEventListener("click", async function () {
-      var val = btn.getAttribute("data-copy");
-      var label = btn.getAttribute("data-copy-label") || "Copied to clipboard";
-      if (!val) return;
-      try {
-        await navigator.clipboard.writeText(val);
-        var orig = btn.textContent;
-        btn.textContent = "Copied!";
-        if (window.showToast) window.showToast(label, "success");
-        setTimeout(function () { btn.textContent = orig; }, 1400);
-      } catch (_) {
-        if (window.showToast) window.showToast("Copy failed — copy manually", "danger");
-      }
-    });
-  });
-
   var root = document.getElementById("upi-tracker");
   if (!root) return;
 
@@ -23,6 +6,16 @@
   var statusUrl = root.dataset.statusUrl;
   var receiptUrl = root.dataset.receiptUrl;
   var countdownEl = document.getElementById("upi-countdown");
+  var verifyTitle = document.getElementById("verifying-title");
+  var verifySub = document.getElementById("verifying-sub");
+  var utrForm = document.getElementById("utr-verify-form");
+
+  if (utrForm && verifyTitle && verifySub) {
+    utrForm.addEventListener("submit", function () {
+      verifyTitle.textContent = "Verifying UTR…";
+      verifySub.textContent = "Checking MailSetu & bank alerts right now";
+    });
+  }
 
   if (expiresIso && countdownEl) {
     var expiresMs = new Date(expiresIso).getTime();
@@ -38,18 +31,31 @@
   }
 
   if (statusUrl) {
-    setInterval(async function () {
+    var checks = 0;
+    var inFlight = false;
+    var pollStatus = async function () {
+      if (inFlight) return;
+      inFlight = true;
       try {
-        var resp = await fetch(statusUrl, { credentials: "same-origin" });
+        var resp = await fetch(statusUrl, { credentials: "same-origin", cache: "no-store" });
         if (!resp.ok) return;
         var data = await resp.json();
+        checks += 1;
         if (data.status === "PAID" && receiptUrl) {
+          if (verifyTitle) verifyTitle.textContent = "Payment confirmed!";
+          if (verifySub) verifySub.textContent = "Redirecting to your receipt…";
           if (window.showToast) window.showToast("Payment verified! Opening receipt…", "success");
           window.location.href = receiptUrl;
         } else if (data.status && data.status !== "PENDING") {
           window.location.reload();
+        } else if (verifySub) {
+          verifySub.textContent = "Instant webhook active · Live check #" + checks + " (every 2s)";
         }
-      } catch (_) {}
-    }, 5000);
+      } catch (_) {
+      } finally {
+        inFlight = false;
+      }
+    };
+    setInterval(pollStatus, 2000);
   }
 })();
