@@ -309,7 +309,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .field label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.86rem; color: var(--text-secondary); }
 .input-wrap { position: relative; display: flex; align-items: center; }
-input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="url"], select {
+input[type="text"], input[type="password"], input[type="email"], input[type="tel"], input[type="number"], input[type="url"], input[type="date"], input[type="search"], textarea, select {
   width: 100%;
   max-width: 100%;
   min-height: 44px;
@@ -1228,4 +1228,123 @@ textarea::placeholder {
   .pw-reqs {
     grid-template-columns: 1fr;
   }
+}
+
+/* === Fix #3, #4, #5: Sticky Bottom Footer, Pill Overlap Fix, Card Width Alignment, Account Navbar Pill === */
+html, body {
+  min-height: 100vh;
+}
+body {
+  display: flex;
+  flex-direction: column;
+}
+main.container {
+  flex: 1 0 auto;
+  width: 100%;
+}
+.site-footer {
+  margin-top: auto !important;
+  flex-shrink: 0;
+}
+.admin-shell {
+  flex: 1 0 auto;
+  min-height: 100vh;
+}
+.admin-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.admin-footer {
+  margin-top: auto !important;
+}
+
+/* Fix #5a: API Docs pill & header-row non-overlap */
+.paise-pill {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.35rem;
+  line-height: 1.25;
+  margin-bottom: 0.55rem;
+  vertical-align: middle;
+}
+.header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+.header-row > div {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+/* Fix #4: Card width alignment, Portal Sub-Nav Tabs, Account Name/Email Navbar Pill */
+.card-md {
+  max-width: 960px;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+.card-fluid {
+  max-width: none;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+.portal-shell {
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+}
+.portal-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.1rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.4rem;
+}
+.portal-tab {
+  padding: 0.5rem 0.95rem;
+  border-radius: 9px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #475569;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.portal-tab:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.portal-tab.active {
+  background: #059669;
+  color: #ffffff;
+}
+.nav-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.7rem !important;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  font-size: 0.8rem;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-user-name {
+  font-weight: 700;
+  color: #0f172a;
+}
+.nav-user-email {
+  color: #475569;
+  font-size: 0.76rem;
 }
