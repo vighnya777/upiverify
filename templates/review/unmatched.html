@@ -1,121 +1,46 @@
-{% extends "base.html" %}
+{% extends "_admin_shell.html" %}
+{% set active_nav = 'orders' %}
 {% block title %}Unmatched Credits — UPI Auto-Verify{% endblock %}
+{% block breadcrumb %}<a href="/admin/orders">Orders</a> <span class="bc-sep">/</span> <span>Unmatched Credits</span>{% endblock %}
 
-{% block shell %}
-<div class="mobile-topbar">
-  <a class="brand" href="{{ url_for('review.payments') }}">
-    <span class="brand-dot"></span> UPI Auto-Verify
-  </a>
-  <button type="button" id="nav-toggle" class="hamburger-btn" aria-label="Open menu" aria-expanded="false" aria-controls="admin-sidebar">
-    <span></span><span></span><span></span>
-  </button>
+{% block admin_content %}
+<div class="header-row">
+  <div>
+    <h1 style="margin:0 0 4px;font-size:1.55rem;letter-spacing:-0.02em;">Unmatched Bank &amp; FamPay Credits</h1>
+    <p class="muted" style="margin:0;font-size:0.86rem;">Link incoming credits with edited paise amounts to an open order.</p>
+  </div>
+  <a class="btn btn-outline" href="/admin/orders">← Back to Orders</a>
 </div>
-<div id="drawer-backdrop" class="drawer-backdrop"></div>
-<div class="admin-shell">
-  <aside id="admin-sidebar" class="sidebar">
-    <div>
-      <div class="sidebar-head">
-        <a class="brand" href="{{ url_for('review.payments') }}">
-          <span class="brand-dot"></span> UPI Auto-Verify
-        </a>
-        <button type="button" id="nav-close" class="drawer-close" aria-label="Close menu">&times;</button>
-      </div>
-      <nav class="sidebar-nav">
-        <a class="sidebar-link" href="{{ url_for('review.payments') }}">
-          <span class="sidebar-link-inner">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
-            Payments
-          </span>
-        </a>
-        <a class="sidebar-link active" href="{{ url_for('review.unmatched') }}">
-          <span class="sidebar-link-inner">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 3"/></svg>
-            Unmatched
-          </span>
-        </a>
-        <a class="sidebar-link" href="{{ url_for('settings.index') }}">
-          <span class="sidebar-link-inner">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            Settings
-          </span>
-        </a>
-        <a class="sidebar-link" href="{{ url_for('orders.home') }}">
-          <span class="sidebar-link-inner">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-            Public Checkout
-          </span>
-        </a>
-        <a class="sidebar-link" href="/portal">
-          <span class="sidebar-link-inner">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-            API Keys
-          </span>
-        </a>
-        <a class="sidebar-link" href="/docs">
-          <span class="sidebar-link-inner">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            API Docs
-          </span>
-        </a>
-      </nav>
-    </div>
-    <div class="sidebar-footer">
-      <div style="font-weight:700;color:#0f172a;">{{ session.get('admin_name', 'Admin') }}</div>
-      <div class="muted" style="font-size:0.78rem;margin-bottom:0.75rem;">{{ session.get('admin_username') }}</div>
-      <form method="POST" action="{{ url_for('auth.logout') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button type="submit" class="btn btn-outline btn-sm" style="width:100%;">Sign Out</button>
-      </form>
-    </div>
-  </aside>
 
-  <main class="admin-main">
-    <div class="header-row">
-      <div>
-        <h1 style="margin:0 0 4px;">Unmatched Bank &amp; FamPay Credits</h1>
-        <p class="muted" style="margin:0;font-size:0.88rem;">Link incoming credits with edited paise amounts to an open order.</p>
-      </div>
-      <a class="btn btn-outline" href="{{ url_for('review.payments') }}">← Back to Payments</a>
-    </div>
-
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, message in messages %}
-        <div class="alert alert-{{ category }}">{{ message }}</div>
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr><th>Amount</th><th>UTR</th><th>Sender / Folder</th><th>Received (UTC)</th><th>Link to Order</th></tr>
+    </thead>
+    <tbody>
+      {% for c in credits %}
+      <tr>
+        <td><strong>₹{{ c.amount }}</strong></td>
+        <td class="mono">{{ c.utr }}</td>
+        <td>{{ c.sender_email }}<br><small class="muted">{{ c.mailbox }}</small></td>
+        <td class="nowrap"><small>{{ c.received_at[:19].replace('T', ' ') }}</small></td>
+        <td>
+          <form method="POST" action="{{ url_for('review.link_credit', credit_id=c.id) }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <select name="order_id" required>
+              <option value="">Select open order…</option>
+              {% for o in open_orders %}
+                <option value="{{ o.id }}">{{ o.id }} · {{ o.payer_name }} · ₹{{ o.unique_amount }} ({{ o.status }})</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-approve btn-sm">Link &amp; Paid</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="center muted" style="padding:2rem;">No unmatched bank credits.</td></tr>
       {% endfor %}
-    {% endwith %}
-
-    <div class="table-wrap">
-      <table class="table">
-        <thead>
-          <tr><th>Amount</th><th>UTR</th><th>Sender / Folder</th><th>Received (UTC)</th><th>Link to Order</th></tr>
-        </thead>
-        <tbody>
-          {% for c in credits %}
-          <tr>
-            <td><strong>₹{{ c.amount }}</strong></td>
-            <td class="mono">{{ c.utr }}</td>
-            <td>{{ c.sender_email }}<br><small class="muted">{{ c.mailbox }}</small></td>
-            <td class="nowrap"><small>{{ c.received_at[:19].replace('T', ' ') }}</small></td>
-            <td>
-              <form method="POST" action="{{ url_for('review.link_credit', credit_id=c.id) }}" class="inline-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <select name="order_id" required>
-                  <option value="">Select open order…</option>
-                  {% for o in open_orders %}
-                    <option value="{{ o.id }}">{{ o.id }} · {{ o.payer_name }} · ₹{{ o.unique_amount }} ({{ o.status }})</option>
-                  {% endfor %}
-                </select>
-                <button type="submit" class="btn btn-approve btn-sm">Link &amp; Paid</button>
-              </form>
-            </td>
-          </tr>
-          {% else %}
-          <tr><td colspan="5" class="center muted" style="padding:2rem;">No unmatched bank credits.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </main>
+    </tbody>
+  </table>
 </div>
-<script src="{{ url_for('static', filename='js/nav.js') }}"></script>
 {% endblock %}

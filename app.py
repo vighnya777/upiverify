@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import text
 
 from config import Config, normalize_database_url
@@ -18,7 +18,7 @@ from features.review.routes import admin_bp, review_bp
 from features.settings.routes import settings_bp
 from features.settings.service import get_or_create_settings
 from features.webhook.routes import webhook_bp
-from shared.security import get_csrf_token
+from shared.security import get_csrf_token, is_admin_session
 
 
 def create_app(database_url: str | None = None) -> Flask:
@@ -55,6 +55,25 @@ def create_app(database_url: str | None = None) -> Flask:
     @app.route("/healthz")
     def healthz():
         return jsonify({"status": "ok", "poller": get_poller_status()})
+
+
+    @app.route("/dashboard")
+    def dashboard_shortcut():
+        if session.get("admin_username") and session.get("admin_privilege_verified", True):
+            return redirect("/admin/dashboard" if is_admin_session() else "/portal")
+        return redirect(url_for("auth.login", next="/admin/dashboard"))
+
+    @app.route("/support")
+    def support_page():
+        return render_template("legal/info.html", page_kind="support", page_title="Support & Help")
+
+    @app.route("/privacy")
+    def privacy_page():
+        return render_template("legal/info.html", page_kind="privacy", page_title="Privacy Policy")
+
+    @app.route("/terms")
+    def terms_page():
+        return render_template("legal/info.html", page_kind="terms", page_title="Terms of Service")
 
     @app.route("/status")
     def public_status():

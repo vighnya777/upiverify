@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }} — UPI Auto-Verify{% endblock %}
+
+{% block content %}
+<div class="card card-md">
+  <h1 style="margin:0 0 0.5rem;font-size:1.55rem;">{{ page_title }}</h1>
+  {% if page_kind == 'support' %}
+    <p class="muted">Need help with a UPI payment, UTR verification, or API integration?</p>
+    <ul class="info-list">
+      <li><strong>Instant Verification:</strong> Payments are verified automatically via MailSetu webhook push and a 15-second inbox backup check.</li>
+      <li><strong>Already Paid?</strong> Enter your 12-digit UPI UTR / Reference number on the QR checkout page for an immediate match.</li>
+      <li><strong>Developers:</strong> Review the <a href="/docs" class="link">API Documentation</a> or check <a href="/status" class="link">System Status</a>.</li>
+    </ul>
+  {% elif page_kind == 'privacy' %}
+    <p class="muted">We collect only the payment order details (reference ID, payer name, optional email/phone for receipts, amount, and UTR) necessary to verify UPI transactions and issue receipts.</p>
+    <ul class="info-list">
+      <li>Credentials and API keys are encrypted at rest using Fernet symmetric encryption.</li>
+      <li>Bank alert emails are parsed strictly for credit amount and UTR matching; no unrelated messages are stored.</li>
+      <li>Audit logs record administrative and payment verification events for security and reconciliation.</li>
+    </ul>
+  {% else %}
+    <p class="muted">By using UPI Auto-Verify, you agree to submit accurate payment details and pay the exact unique-paise amount shown on the checkout QR within the 15-minute window.</p>
+    <ul class="info-list">
+      <li>Late payments arriving after the 15-minute expiry are flagged for administrator review and approval.</li>
+      <li>Duplicate UTR submissions are automatically blocked to prevent double-crediting.</li>
+      <li>API consumers must protect their <code>X-API-Key</code> and verify HMAC-SHA256 webhook signatures.</li>
+    </ul>
+  {% endif %}
+  <div style="margin-top:1.25rem;">
+    <a href="{{ url_for('orders.home') }}" class="btn btn-primary btn-sm">Back to Pay</a>
+    <a href="/docs" class="btn btn-outline btn-sm">API Docs</a>
+  </div>
+</div>
+{% endblock %}
