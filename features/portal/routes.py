@@ -17,9 +17,24 @@ from features.portal.service import (
     revoke_user_api_key,
 )
 from shared.audit import log_audit
-from shared.security import csrf_protected, get_csrf_token, login_required, rate_limit
+from shared.security import csrf_protected, get_csrf_token, is_admin_session, login_required, rate_limit
 
 portal_bp = Blueprint("portal", __name__, url_prefix="/portal")
+
+
+def _apply_user_order_scope(stmt):
+    """Restrict order queries to the signed-in user's own orders unless the session is an admin."""
+    if is_admin_session():
+        return stmt
+    username = (session.get("admin_username") or "").strip()
+    user_email = (session.get("admin_email") or "").strip()
+    owned_ids = list(session.get("owned_order_ids") or [])
+    conditions = [PaymentOrder.created_by_user == username]
+    if user_email:
+        conditions.append(PaymentOrder.payer_contact.ilike(user_email))
+    if owned_ids:
+        conditions.append(PaymentOrder.id.in_(owned_ids))
+    return stmt.where(or_(*conditions))
 
 
 @portal_bp.route("", methods=["GET"])
@@ -94,7 +109,7 @@ def orders():
     status_filter = request.args.get("status", "ALL").strip().upper()
     q = request.args.get("q", "").strip()
     with get_session() as db:
-        stmt = select(PaymentOrder).order_by(desc(PaymentOrder.created_at))
+        stmt = _apply_user_order_scope(select(PaymentOrder)).order_by(desc(PaymentOrder.created_at))
         if status_filter and status_filter != "ALL":
             stmt = stmt.where(PaymentOrder.status == status_filter)
         if q:
@@ -124,7 +139,9 @@ def orders():
 def transactions():
     q = request.args.get("q", "").strip()
     with get_session() as db:
-        stmt = select(PaymentOrder).where(PaymentOrder.status == "PAID").order_by(desc(PaymentOrder.paid_at))
+        stmt = _apply_user_order_scope(
+            select(PaymentOrder).where(PaymentOrder.status == "PAID")
+        ).order_by(desc(PaymentOrder.paid_at))
         if q:
             like = f"%{q}%"
             stmt = stmt.where(
