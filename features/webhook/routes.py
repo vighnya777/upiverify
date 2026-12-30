@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
 from decimal import Decimal, InvalidOperation
 from flask import Blueprint, jsonify, request, url_for
 from sqlalchemy import select
@@ -9,7 +12,7 @@ from sqlalchemy import select
 from extensions import get_session, utcnow
 from features.orders.models import PaymentOrder
 from features.orders.service import create_order, submit_manual_utr
-from features.poller.service import poll_once_detailed
+from features.poller.service import ingest_mailsetu_webhook_payload, poll_once_detailed, record_poller_run
 from features.settings.service import is_payments_enabled
 from features.webhook.service import is_safe_http_url, verify_api_key
 from shared.audit import log_audit
@@ -126,9 +129,15 @@ def api_openapi():
                 },
                 "/api/poll": {
                     "post": {
-                        "summary": "Trigger immediate FamPay / bank email check",
+                        "summary": "Trigger immediate FamPay / bank email check (15s backup poller)",
                         "security": [{"ApiKeyAuth": []}],
                         "responses": {"200": {"description": "Poll report"}, "502": {"description": "Reader error"}},
+                    }
+                },
+                "/api/webhook/mailsetu": {
+                    "post": {
+                        "summary": "Primary instant payment verification webhook receiver for MailSetu incoming email events",
+                        "responses": {"200": {"description": "Email parsed and matched"}, "400": {"description": "Invalid payload"}, "401": {"description": "Invalid webhook secret"}},
                     }
                 },
             },
@@ -284,5 +293,52 @@ def api_poll():
     if not _require_api_key():
         return jsonify({"error": "Invalid or missing X-API-Key."}), 401
     report = poll_once_detailed()
+    record_poller_run(report)
     code = 200 if report.get("ok") else 502
     return jsonify(report), code
+
+
+def _verify_mailsetu_webhook_secret(raw_body: bytes) -> bool:
+    """Verify optional MAILSETU_WEBHOOK_SECRET via header, query param, Bearer token, or HMAC-SHA256."""
+    expected = os.environ.get("MAILSETU_WEBHOOK_SECRET", "").strip()
+    if not expected:
+        return True
+    candidates = [
+        request.headers.get("X-MailSetu-Secret", "").strip(),
+        request.headers.get("X-Webhook-Secret", "").strip(),
+        request.args.get("secret", "").strip(),
+    ]
+    auth = request.headers.get("Authorization", "").strip()
+    if auth.lower().startswith("bearer "):
+        candidates.append(auth[7:].strip())
+    for cand in candidates:
+        if cand and hmac.compare_digest(cand, expected):
+            return True
+    sig = (
+        request.headers.get("X-MailSetu-Signature", "").strip()
+        or request.headers.get("X-Webhook-Signature", "").strip()
+    )
+    if sig:
+        clean_sig = sig[7:] if sig.lower().startswith("sha256=") else sig
+        digest = hmac.new(expected.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+        if hmac.compare_digest(clean_sig.lower(), digest.lower()):
+            return True
+    return False
+
+
+@webhook_bp.route("/webhook/mailsetu", methods=["POST"])
+@rate_limit(max_requests=120, window_seconds=60, scope="mailsetu_webhook")
+def api_mailsetu_webhook():
+    """Instant payment verification receiver for MailSetu incoming email push webhooks."""
+    raw_body = request.get_data(cache=True) or b""
+    if not _verify_mailsetu_webhook_secret(raw_body):
+        return jsonify({"ok": False, "error": "Invalid MailSetu webhook secret."}), 401
+
+    payload = request.get_json(silent=True)
+    if payload is None:
+        return jsonify({"ok": False, "error": "Expected JSON email payload."}), 400
+
+    report = ingest_mailsetu_webhook_payload(payload)
+    if not report.get("ok") and not report.get("fetched"):
+        return jsonify(report), 400
+    return jsonify(report), 200

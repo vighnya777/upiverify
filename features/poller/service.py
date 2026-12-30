@@ -465,7 +465,7 @@ def start_web_poller_if_enabled(interval_seconds: int = 15) -> bool:
     return True
 
 
-def run_forever(interval_seconds: int = 10) -> None:
+def run_forever(interval_seconds: int = 15) -> None:
     logger.info("Starting UPI payment alert poller (every %ss, MailSetu REST primary)...", interval_seconds)
     while True:
         poll_once()
@@ -483,6 +483,9 @@ _POLLER_STATE: dict = {
     "last_fetched": 0,
     "last_matched": 0,
     "last_error": "",
+    "last_webhook_at": None,
+    "webhook_received": 0,
+    "webhook_matched": 0,
 }
 
 
@@ -502,3 +505,129 @@ def get_poller_status() -> dict:
     snap["background_enabled"] = os.environ.get("ENABLE_WEB_POLLER", "").strip().lower() in ("1", "true", "yes", "on")
     snap["running"] = bool(_web_poller_started)
     return snap
+
+
+def _extract_webhook_messages(payload: object) -> list[dict]:
+    """Normalize MailSetu webhook payloads (single email, wrapped data/email/message, or batch list)."""
+    if isinstance(payload, list):
+        return [m for m in payload if isinstance(m, dict)]
+    if not isinstance(payload, dict):
+        return []
+    for list_key in ("messages", "emails", "items"):
+        if isinstance(payload.get(list_key), list):
+            return [m for m in payload[list_key] if isinstance(m, dict)]
+    for obj_key in ("data", "email", "message"):
+        nested = payload.get(obj_key)
+        if isinstance(nested, dict):
+            if any(k in nested for k in ("messages", "emails", "items")):
+                return _extract_webhook_messages(nested)
+            return [nested]
+        if isinstance(nested, list):
+            return [m for m in nested if isinstance(m, dict)]
+    return [payload]
+
+
+def ingest_mailsetu_webhook_payload(payload: object) -> dict:
+    """Immediately parse MailSetu push webhook email(s), match order, mark PAID, and trigger receipt/webhook."""
+    report: dict = {
+        "ok": True,
+        "source": "mailsetu_webhook",
+        "fetched": 0,
+        "processed": 0,
+        "matched": 0,
+        "items": [],
+        "error": "",
+    }
+    messages = _extract_webhook_messages(payload)
+    report["fetched"] = len(messages)
+    if not messages:
+        report["ok"] = False
+        report["error"] = "No email payload found in webhook body."
+        return report
+
+    with get_session() as db:
+        st = db.get(UpiSetting, 1)
+        if not st or not st.is_enabled:
+            report["ok"] = False
+            report["error"] = "UPI payments are currently disabled in Settings."
+            return report
+
+        for idx, msg in enumerate(messages):
+            raw_from = str(
+                msg.get("from_email")
+                or msg.get("from")
+                or msg.get("sender")
+                or msg.get("sender_email")
+                or ""
+            ).strip()
+            _, parsed_addr = parseaddr(raw_from)
+            sender_email = (parsed_addr or raw_from).strip().lower()
+            domain = str(msg.get("from_domain") or msg.get("sender_domain") or "").strip().lower()
+            if not domain and "@" in sender_email:
+                domain = sender_email.split("@")[-1]
+
+            subject = str(msg.get("subject") or "")
+            body = (
+                str(msg.get("text_body") or "")
+                or str(msg.get("text") or "")
+                or str(msg.get("body") or "")
+                or str(msg.get("html_body") or "")
+                or str(msg.get("html") or "")
+            )
+            mailbox = str(msg.get("mailbox") or msg.get("folder") or "WEBHOOK").strip() or "WEBHOOK"
+            uid = str(
+                msg.get("uid")
+                or msg.get("message_id")
+                or msg.get("id")
+                or f"wh-{int(time.time() * 1000)}-{idx}"
+            ).strip()
+            received_at = _parse_iso_dt(msg.get("date") or msg.get("received_at") or msg.get("timestamp"))
+
+            diag = diagnose_credit_email(subject, body)
+            item = {
+                "uid": uid,
+                "mailbox": mailbox,
+                "from_email": sender_email,
+                "subject": subject[:120],
+                "amount": f"{diag['amount']:.2f}" if diag["amount"] is not None else "—",
+                "utr": diag["utr"] or "—",
+                "status": "skipped",
+                "reason": diag["reason"],
+            }
+
+            if not is_allowed_sender_domain(domain):
+                item["reason"] = f"DOMAIN_BLOCKED ({domain or 'unknown'})"
+                report["items"].append(item)
+                continue
+
+            if not diag["parsed"]:
+                report["items"].append(item)
+                continue
+
+            res = process_credit_email(
+                db,
+                message_uid=uid,
+                mailbox=mailbox,
+                sender_email=sender_email,
+                sender_domain=domain,
+                subject=subject,
+                amount=diag["amount"],
+                utr=diag["utr"],
+                received_at=received_at,
+                raw_snippet=body[:400],
+            )
+            item["status"] = res.get("status", "processed")
+            item["reason"] = res.get("order_id") or res.get("status", "")
+            report["items"].append(item)
+            if res.get("status") not in ("duplicate_uid", "duplicate_utr"):
+                report["processed"] += 1
+            if res.get("status") in ("matched_paid", "late_paid"):
+                report["matched"] += 1
+                logger.info("MailSetu Webhook [%s] uid=%s -> %s", mailbox, uid, res)
+
+    with _POLLER_STATE_LOCK:
+        _POLLER_STATE["last_webhook_at"] = utcnow().isoformat()[:19].replace("T", " ") + " UTC"
+        _POLLER_STATE["webhook_received"] = int(_POLLER_STATE.get("webhook_received", 0)) + report["fetched"]
+        _POLLER_STATE["webhook_matched"] = int(_POLLER_STATE.get("webhook_matched", 0)) + report["matched"]
+    record_poller_run(report)
+    return report

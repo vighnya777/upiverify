@@ -34,7 +34,14 @@ def create():
 
     reference_id = request.form.get("reference_id", "").strip()
     payer_name = request.form.get("payer_name", "").strip()
+    payer_email = request.form.get("payer_email", "").strip()
+    payer_phone = request.form.get("payer_phone", "").strip()
     payer_contact = request.form.get("payer_contact", "").strip()
+    if not payer_contact:
+        if payer_email:
+            payer_contact = payer_email
+        elif payer_phone:
+            payer_contact = payer_phone
     raw_amount = request.form.get("amount", "").strip()
 
     try:
@@ -43,8 +50,8 @@ def create():
         flash("Please enter a valid numeric amount.", "danger")
         return redirect(url_for("orders.home"))
 
-    if not reference_id or not payer_name or amount <= 0:
-        flash("Reference ID, payer name, and a positive amount are required.", "danger")
+    if not reference_id or not payer_name or amount < Decimal("1.00") or amount > Decimal("100000.00"):
+        flash("Reference ID, payer name, and an amount between ₹1 and ₹1,00,000 are required.", "danger")
         return redirect(url_for("orders.home"))
 
     with get_session() as db:
@@ -101,7 +108,7 @@ def status(order_id: str):
 
 
 @orders_bp.route("/orders/<order_id>/status.json", methods=["GET"])
-@rate_limit(max_requests=40, window_seconds=60, scope="order_status")
+@rate_limit(max_requests=120, window_seconds=60, scope="order_status")
 def status_json(order_id: str):
     with get_session() as db:
         order = db.get(PaymentOrder, order_id)
@@ -119,14 +126,28 @@ def status_json(order_id: str):
 
 @orders_bp.route("/orders/<order_id>/utr", methods=["POST"])
 @csrf_protected
-@rate_limit(max_requests=6, window_seconds=60, scope="order_utr")
+@rate_limit(max_requests=10, window_seconds=60, scope="order_utr")
 def utr(order_id: str):
+    submitted_utr = request.form.get("utr", "")
     with get_session() as db:
         ok, message = submit_manual_utr(
             db,
             order_id=order_id,
-            submitted_utr=request.form.get("utr", ""),
+            submitted_utr=submitted_utr,
         )
+    # If UTR isn't in DB yet, run an immediate MailSetu/IMAP check and retry once for instant matching
+    if not ok and "not yet detected" in message.lower():
+        try:
+            from features.poller.service import poll_once
+            poll_once()
+        except Exception:
+            pass
+        with get_session() as db:
+            ok, message = submit_manual_utr(
+                db,
+                order_id=order_id,
+                submitted_utr=submitted_utr,
+            )
     flash(message, "success" if ok else "warning")
     if ok:
         return redirect(url_for("orders.receipt", order_id=order_id))

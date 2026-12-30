@@ -44,6 +44,23 @@ def _ensure_missing_columns(engine: Engine) -> None:
     existing_tables = set(inspector.get_table_names())
     migrations = [
         ("upi_settings", "admin_otp_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("upi_settings", "mailsetu_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("upi_settings", "mailsetu_base_url", "VARCHAR(255) NOT NULL DEFAULT ''"),
+        ("upi_settings", "mailsetu_api_key_enc", "TEXT NOT NULL DEFAULT ''"),
+        ("upi_settings", "mailsetu_send_mode", "VARCHAR(20) NOT NULL DEFAULT 'platform'"),
+        ("upi_settings", "mailsetu_smtp_id", "INTEGER"),
+        ("upi_settings", "mailsetu_from_email", "VARCHAR(255) NOT NULL DEFAULT ''"),
+        ("upi_settings", "mailsetu_webhook_url", "VARCHAR(255) NOT NULL DEFAULT ''"),
+        ("upi_settings", "admin_notify_email", "VARCHAR(255) NOT NULL DEFAULT ''"),
+        ("upi_settings", "api_key_enc", "TEXT NOT NULL DEFAULT ''"),
+        ("upi_settings", "webhook_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("upi_settings", "webhook_url", "VARCHAR(500) NOT NULL DEFAULT ''"),
+        ("upi_settings", "webhook_secret_enc", "TEXT NOT NULL DEFAULT ''"),
+        ("admin_users", "role", "VARCHAR(32) NOT NULL DEFAULT 'admin'"),
+        ("admin_users", "email", "VARCHAR(255)"),
+        ("admin_users", "email_verified", "BOOLEAN NOT NULL DEFAULT TRUE"),
+        ("admin_users", "failed_attempts", "INTEGER NOT NULL DEFAULT 0"),
+        ("admin_users", "locked_until", "TIMESTAMP"),
     ]
     with engine.begin() as conn:
         for table_name, col_name, col_def in migrations:
