@@ -1,0 +1,50 @@
+{% set _is_admin = session.get('admin_role', '')|lower in ('admin', 'superadmin') and session.get('admin_privilege_verified', True) %}
+{% extends "_admin_shell.html" if _is_admin else "base.html" %}
+{% set active_nav = 'payments' %}
+{% block title %}Transactions — Account Dashboard — UPI Auto-Verify{% endblock %}
+{% block breadcrumb %}<span>Transactions</span>{% endblock %}
+
+{% macro tx_body() %}
+<div class="{% if not _is_admin %}portal-shell{% endif %}">
+  {% include "portal/_portal_nav.html" %}
+  <div class="card card-fluid">
+    <div class="header-row" style="margin-bottom:0.85rem;">
+      <div>
+        <h1 style="margin:0 0 4px;font-size:1.45rem;">Verified Transactions</h1>
+        <p class="muted" style="margin:0;font-size:0.86rem;">Completed UPI payments with verified bank UTR and receipt numbers.</p>
+      </div>
+      <div class="paise-pill">Total Verified: ₹{{ total_collected }}</div>
+    </div>
+
+    <form method="GET" action="/portal/transactions" class="filter-bar" style="margin-bottom:1rem;">
+      <input type="text" name="q" value="{{ q }}" placeholder="Search UTR, Receipt, Order ID, or Payer">
+      <button type="submit" class="btn btn-outline btn-sm">Search</button>
+    </form>
+
+    <div class="table-wrap" style="box-shadow:none;">
+      <table class="table">
+        <thead>
+          <tr><th>Receipt</th><th>Payer</th><th>Amount</th><th>UTR</th><th>Paid At (UTC)</th><th>View</th></tr>
+        </thead>
+        <tbody>
+          {% for tx in transactions %}
+            <tr>
+              <td class="mono nowrap"><strong>{{ tx.receipt_number or tx.id }}</strong></td>
+              <td>{{ tx.payer_name }}<br><small class="muted">{{ tx.reference_id }}</small></td>
+              <td class="nowrap"><strong>₹{{ tx.unique_amount }}</strong></td>
+              <td class="mono nowrap">{{ tx.utr or '—' }}</td>
+              <td class="nowrap muted"><small>{{ (tx.paid_at or tx.created_at)[:19].replace('T', ' ') }}</small></td>
+              <td class="nowrap"><a href="{{ url_for('orders.receipt', order_id=tx.id) }}" class="link">Receipt →</a></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6" class="center muted" style="padding:2rem;">No verified transactions yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% block admin_content %}{{ tx_body() }}{% endblock %}
+{% block content %}{{ tx_body() }}{% endblock %}

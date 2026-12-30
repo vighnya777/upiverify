@@ -1,0 +1,68 @@
+{% set _is_admin = session.get('admin_role', '')|lower in ('admin', 'superadmin') and session.get('admin_privilege_verified', True) %}
+{% extends "_admin_shell.html" if _is_admin else "base.html" %}
+{% set active_nav = 'api_keys' %}
+{% block title %}Profile — UPI Auto-Verify{% endblock %}
+{% block breadcrumb %}<span>Profile</span>{% endblock %}
+
+{% macro profile_body() %}
+<div class="{% if not _is_admin %}portal-shell{% endif %}">
+  {% include "portal/_portal_nav.html" %}
+  <div class="settings-grid">
+    <div class="card card-fluid">
+      <h1 style="margin:0 0 0.35rem;font-size:1.4rem;">Account Profile</h1>
+      <p class="muted" style="margin:0 0 1rem;font-size:0.88rem;">Manage your display name and review account details.</p>
+      <form method="POST" action="{{ url_for('portal.profile') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="profile">
+        <div class="field">
+          <label for="full_name">Full Name <span class="req-star">*</span></label>
+          <input id="full_name" name="full_name" type="text" required value="{{ user_info.full_name }}">
+        </div>
+        <div class="field">
+          <label>Username</label>
+          <input type="text" readonly value="{{ user_info.username }}">
+        </div>
+        <div class="field">
+          <label>Email Address</label>
+          <input type="email" readonly value="{{ user_info.email }}">
+        </div>
+        <div class="field">
+          <label>Role &amp; Last Login</label>
+          <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            <span class="badge badge-paid">{{ user_info.role|upper }}</span>
+            <small class="muted">{{ user_info.last_login_at }}</small>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Profile</button>
+      </form>
+    </div>
+
+    <div class="card card-fluid">
+      <h2 style="margin:0 0 0.35rem;font-size:1.25rem;">Change Password</h2>
+      <p class="muted" style="margin:0 0 1rem;font-size:0.88rem;">Use a strong password of at least 8 characters.</p>
+      <form method="POST" action="{{ url_for('portal.profile') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="password">
+        <div class="field">
+          <label for="current_password">Current Password <span class="req-star">*</span></label>
+          <div class="input-wrap">
+            <input id="current_password" name="current_password" type="password" required placeholder="Enter current password">
+            <button type="button" class="eye-btn" data-toggle-pw="current_password">Show</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="new_password">New Password <span class="req-star">*</span></label>
+          <div class="input-wrap">
+            <input id="new_password" name="new_password" type="password" required minlength="8" placeholder="Enter new password (min 8 chars)">
+            <button type="button" class="eye-btn" data-toggle-pw="new_password">Show</button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-dark">Update Password</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% block admin_content %}{{ profile_body() }}{% endblock %}
+{% block content %}{{ profile_body() }}{% endblock %}

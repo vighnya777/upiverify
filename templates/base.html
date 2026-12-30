@@ -27,10 +27,16 @@
           <a href="{{ url_for('orders.home') }}" class="{% if nav_pay %}active{% endif %}" {% if nav_pay %}aria-current="page"{% endif %}>Pay</a>
           <a href="/docs" class="{% if nav_docs %}active{% endif %}" {% if nav_docs %}aria-current="page"{% endif %}>API Docs</a>
           {% if logged_in %}
-            <a href="/portal" class="{% if nav_portal %}active{% endif %}" {% if nav_portal %}aria-current="page"{% endif %}>API Keys</a>
+            <a href="/portal/orders" class="{% if cur_path.startswith('/portal/orders') %}active{% endif %}">Orders</a>
+            <a href="/portal/transactions" class="{% if cur_path.startswith('/portal/transactions') %}active{% endif %}">Transactions</a>
+            <a href="/portal" class="{% if cur_path == '/portal' %}active{% endif %}">API Keys</a>
             {% if is_admin %}
               <a href="/admin/dashboard" class="{% if cur_path.startswith('/admin') %}active{% endif %}">Dashboard</a>
             {% endif %}
+            <a href="/portal/profile" class="nav-user-pill {% if cur_path.startswith('/portal/profile') %}active{% endif %}" title="{{ session.get('admin_email') or logged_in }}">
+              <span class="nav-user-name">{{ session.get('admin_name', logged_in) }}</span>
+              {% if session.get('admin_email') %}<span class="nav-user-email">{{ session.get('admin_email') }}</span>{% endif %}
+            </a>
             <form method="POST" action="{{ url_for('auth.logout') }}" style="margin:0;display:inline;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="link-btn">Logout</button>
@@ -61,7 +67,10 @@
           <a class="sidebar-link {% if nav_pay %}active{% endif %}" href="{{ url_for('orders.home') }}">Pay</a>
           <a class="sidebar-link {% if nav_docs %}active{% endif %}" href="/docs">API Docs</a>
           {% if logged_in %}
-            <a class="sidebar-link {% if nav_portal %}active{% endif %}" href="/portal">API Keys</a>
+            <a class="sidebar-link {% if cur_path.startswith('/portal/profile') %}active{% endif %}" href="/portal/profile">Profile</a>
+            <a class="sidebar-link {% if cur_path.startswith('/portal/orders') %}active{% endif %}" href="/portal/orders">Orders</a>
+            <a class="sidebar-link {% if cur_path.startswith('/portal/transactions') %}active{% endif %}" href="/portal/transactions">Transactions</a>
+            <a class="sidebar-link {% if cur_path == '/portal' %}active{% endif %}" href="/portal">API Keys</a>
             {% if is_admin %}
               <a class="sidebar-link {% if cur_path.startswith('/admin') %}active{% endif %}" href="/admin/dashboard">Dashboard</a>
             {% endif %}

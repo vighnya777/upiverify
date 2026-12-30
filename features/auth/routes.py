@@ -41,6 +41,7 @@ def _complete_login_session(user: AdminUser, *, remember: bool, next_url: str | 
     session["admin_username"] = user.username
     session["admin_role"] = user.role
     session["admin_name"] = user.full_name
+    session["admin_email"] = user.email or ""
     session["admin_privilege_verified"] = True
     session["last_activity"] = int(time.time())
     is_admin = str(user.role or "").strip().lower() in ALLOWED_ADMIN_ROLES
