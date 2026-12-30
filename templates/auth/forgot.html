@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Forgot Password — UPI Auto-Verify{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <section class="auth-card">
+    <div class="auth-header">
+      <div class="auth-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      </div>
+      <h1>Forgot Password</h1>
+      <p>Enter your username or registered email to request password recovery</p>
+    </div>
+
+    <form method="POST" action="{{ url_for('auth.forgot_password') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="identifier">Username or Email <span class="req-star" aria-hidden="true">*</span></label>
+        <input id="identifier" name="identifier" type="text" required placeholder="Enter your username or email">
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Request Recovery</button>
+    </form>
+
+    <p class="center muted" style="font-size:0.86rem;margin:1.25rem 0 0;">
+      Remembered it? <a href="{{ url_for('auth.login') }}" class="link">Back to Login →</a>
+    </p>
+  </section>
+</div>
+{% endblock %}

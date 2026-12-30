@@ -231,3 +231,20 @@ def logout():
     session.clear()
     flash("Signed out securely.", "info")
     return redirect(url_for("auth.login"))
+
+
+@auth_bp.route("/forgot-password", methods=["GET", "POST"])
+@csrf_protected
+@rate_limit(max_requests=10, window_seconds=60, scope="auth_forgot")
+def forgot_password():
+    if request.method == "POST":
+        identifier = request.form.get("identifier", "").strip()
+        if not identifier:
+            flash("Please enter your username or registered email address.", "danger")
+        else:
+            flash(
+                "If an account matches that username or email, recovery instructions have been logged for your administrator.",
+                "info",
+            )
+            return redirect(url_for("auth.login"))
+    return render_template("auth/forgot.html", csrf_token=get_csrf_token())

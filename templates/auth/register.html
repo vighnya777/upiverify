@@ -12,46 +12,64 @@
       <p>Verify your email with a 6-digit OTP to activate API access</p>
     </div>
 
-    <form method="POST" action="{{ url_for('auth.register') }}">
+    <form method="POST" action="{{ url_for('auth.register') }}" id="register-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
       <div class="field">
-        <label for="full_name">Full Name</label>
-        <input id="full_name" name="full_name" type="text" required placeholder="Aarav Sharma">
+        <label for="full_name">Full Name <span class="req-star" aria-hidden="true">*</span></label>
+        <input id="full_name" name="full_name" type="text" required placeholder="Enter your full name">
       </div>
 
       <div class="field-row">
         <div class="field">
-          <label for="username">Username</label>
-          <input id="username" name="username" type="text" required pattern="[A-Za-z0-9._\-]{3,40}" placeholder="aarav123">
+          <label for="username">Username <span class="req-star" aria-hidden="true">*</span></label>
+          <input id="username" name="username" type="text" required pattern="[A-Za-z0-9._\-]{3,40}" placeholder="Choose a username">
         </div>
         <div class="field">
-          <label for="email">Email Address</label>
-          <input id="email" name="email" type="email" required placeholder="aarav@example.com">
+          <label for="email">Email Address <span class="req-star" aria-hidden="true">*</span></label>
+          <input id="email" name="email" type="email" required placeholder="Enter your email address">
         </div>
       </div>
 
       <div class="field">
-        <label for="password">Password (min 8 chars)</label>
+        <label for="password">Password <span class="req-star" aria-hidden="true">*</span></label>
         <div class="input-wrap">
-          <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="••••••••">
+          <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Create a strong password">
           <button type="button" class="eye-btn" data-toggle-pw="password" aria-label="Show or hide password" aria-pressed="false">Show</button>
         </div>
+        <div class="pw-strength" aria-live="polite">
+          <div class="pw-strength-bar"><span id="pw-strength-fill"></span></div>
+          <small id="pw-strength-label" class="muted">Strength: Enter at least 8 characters</small>
+        </div>
+        <ul class="pw-reqs" id="pw-reqs">
+          <li data-req="len">At least 8 characters</li>
+          <li data-req="upper">One uppercase letter (A-Z)</li>
+          <li data-req="lower">One lowercase letter (a-z)</li>
+          <li data-req="num">One number or symbol (0-9, !@#)</li>
+        </ul>
       </div>
 
       <div class="field">
-        <label for="confirm_password">Confirm Password</label>
+        <label for="confirm_password">Confirm Password <span class="req-star" aria-hidden="true">*</span></label>
         <div class="input-wrap">
-          <input id="confirm_password" name="confirm_password" type="password" required minlength="8" autocomplete="new-password" placeholder="••••••••">
+          <input id="confirm_password" name="confirm_password" type="password" required minlength="8" autocomplete="new-password" placeholder="Re-enter your password">
           <button type="button" class="eye-btn" data-toggle-pw="confirm_password" aria-label="Show or hide confirm password" aria-pressed="false">Show</button>
         </div>
+        <small id="pw-match-hint" class="muted" aria-live="polite"></small>
+      </div>
+
+      <div class="field">
+        <label for="agree_terms" class="terms-check">
+          <input id="agree_terms" type="checkbox" name="agree_terms" required>
+          <span>I agree to the <a href="/terms" class="link" target="_blank">Terms of Service</a> and <a href="/privacy" class="link" target="_blank">Privacy Policy</a> <span class="req-star" aria-hidden="true">*</span></span>
+        </label>
       </div>
 
       <button type="submit" class="btn btn-primary btn-block">Register &amp; Send Verification Email</button>
     </form>
 
     <p class="center muted" style="font-size:0.86rem;margin:1.25rem 0 0;">
-      Already have an account? <a href="{{ url_for('auth.login') }}" class="link">Sign in →</a>
+      Already have an account? <a href="{{ url_for('auth.login') }}" class="link">Login →</a>
     </p>
   </section>
 </div>
