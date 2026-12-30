@@ -16,7 +16,12 @@
 
   <div class="settings-grid">
     <div class="card">
-      <h2 style="margin-top:0;font-size:1.12rem;">MailSetu API Reader &amp; Sender</h2>
+      <h2 style="margin-top:0;font-size:1.12rem;">MailSetu Inbox Reader (Your Account)</h2>
+      {% if system_sender_configured %}
+      <div style="margin-bottom:0.85rem;padding:0.6rem 0.85rem;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:0.82rem;font-weight:600;">
+        System OTP &amp; Transactional Emails: Active via default platform sender (<code>MAILSETU_SYSTEM_API_KEY</code>). Use the fields below strictly for your own bank-alert inbox reader.
+      </div>
+      {% endif %}
       <label class="toggle-row" for="mailsetu_enabled">
         <span class="toggle-text">Enable MailSetu Receipts &amp; HTTPS Inbox Reading (Primary)</span>
         <span class="switch">

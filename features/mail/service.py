@@ -227,16 +227,30 @@ def send_mailsetu_email(
     if not recipients:
         return False, "No valid recipient email address provided."
 
-    base_url, api_key, smtp_id, setting = _resolve_mailsetu_config(session)
-    if not setting or not setting.mailsetu_enabled or not api_key:
-        return False, "MailSetu is disabled or API key is not configured."
+    setting = session.get(UpiSetting, 1)
+    sys_api_key = os.environ.get("MAILSETU_SYSTEM_API_KEY", "").strip()
+    use_system_sender = bool(sys_api_key)
 
-    send_mode = "platform" if force_platform_default else (setting.mailsetu_send_mode or "platform").strip().lower()
-    if send_mode not in ("platform", "smtp"):
+    if use_system_sender:
+        base_url = (
+            os.environ.get("MAILSETU_SYSTEM_BASE_URL", "")
+            or os.environ.get("MAILSETU_BASE_URL", "")
+            or (setting.mailsetu_base_url if setting and setting.mailsetu_base_url else "")
+            or DEFAULT_MAILSETU_BASE_URL
+        ).strip().rstrip("/")
+        api_key = sys_api_key
+        smtp_id = None
         send_mode = "platform"
+    else:
+        base_url, api_key, smtp_id, setting = _resolve_mailsetu_config(session)
+        if not setting or not setting.mailsetu_enabled or not api_key:
+            return False, "MailSetu is disabled or API key is not configured."
+        send_mode = "platform" if force_platform_default else (setting.mailsetu_send_mode or "platform").strip().lower()
+        if send_mode not in ("platform", "smtp"):
+            send_mode = "platform"
 
     effective_timeout = max(25, int(timeout if timeout is not None else DEFAULT_MAILSETU_SEND_TIMEOUT))
-    branded_sender_name = (setting.payee_name or "UPI Auto-Verify").strip() or "UPI Auto-Verify"
+    branded_sender_name = ((setting.payee_name if setting else "") or "UPI Auto-Verify").strip() or "UPI Auto-Verify"
     payload: dict = {
         "send_mode": send_mode,
         "to": recipients[:50],
@@ -248,19 +262,19 @@ def send_mailsetu_email(
     if send_mode == "smtp":
         if not smtp_id:
             return False, "MailSetu SMTP mode requires an SMTP ID."
-        if not is_valid_email(setting.mailsetu_from_email):
+        if not setting or not is_valid_email(setting.mailsetu_from_email):
             return False, "MailSetu SMTP mode requires a valid From email address."
         payload["smtp_id"] = int(smtp_id)
         payload["from"] = setting.mailsetu_from_email.strip()
-    elif not force_platform_default:
+    elif not force_platform_default and not use_system_sender:
         # Platform mode: use MailSetu's default system email unless a custom branded domain is explicitly set
-        candidate_from = (setting.mailsetu_from_email or os.environ.get("MAILSETU_BRANDED_FROM", "")).strip()
+        candidate_from = ((setting.mailsetu_from_email if setting else "") or os.environ.get("MAILSETU_BRANDED_FROM", "")).strip()
         if is_valid_email(candidate_from):
             from_domain = candidate_from.split("@")[-1].lower()
             if from_domain not in PERSONAL_EMAIL_DOMAINS:
                 payload["from"] = candidate_from
 
-    if setting.mailsetu_webhook_url and setting.mailsetu_webhook_url.strip().startswith("https://"):
+    if setting and setting.mailsetu_webhook_url and setting.mailsetu_webhook_url.strip().startswith("https://"):
         payload["webhook_url"] = setting.mailsetu_webhook_url.strip()
 
     endpoint = f"{base_url}/v1/emails/send"

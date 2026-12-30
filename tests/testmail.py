@@ -346,3 +346,61 @@ def test_otp_system_emails_always_use_mailsetu_default_platform_sender(test_app,
     assert "from" not in captured[0]
     assert "smtp_id" not in captured[0]
     assert captured[0]["from_name"] == "UPI Auto-Verify"
+
+
+def test_separate_system_sender_and_user_reader_keys(test_app, monkeypatch):
+    from features.mail.service import fetch_mailsetu_inbox, send_mailsetu_email
+
+    calls: list[dict] = []
+
+    def fake_urlopen(req, timeout=35):
+        calls.append(
+            {
+                "url": req.full_url,
+                "auth": req.get_header("Authorization"),
+                "body": json.loads(req.data.decode("utf-8")) if req.data else None,
+            }
+        )
+        if "/v1/emails/inbox" in req.full_url:
+            return _FakeHttpResponse({"count": 0, "folders_checked": ["INBOX"], "messages": []})
+        return _FakeHttpResponse({"status": "accepted", "message_id": "<ms-sys-sep@mailsetu>"})
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setenv("MAILSETU_SYSTEM_API_KEY", "ms_live_SYSTEM_SENDER_KEY")
+    monkeypatch.setenv("MAILSETU_SYSTEM_BASE_URL", "https://system-mailsetu.example.com")
+
+    with get_session() as db:
+        update_settings(
+            db,
+            upi_id="merchant@okaxis",
+            payee_name="UPI Auto-Verify",
+            imap_email="",
+            imap_app_password_plain="",
+            is_enabled=True,
+            admin_username="admin",
+            mailsetu_enabled=True,
+            mailsetu_base_url="https://user-reader-mailsetu.example.com",
+            mailsetu_api_key_plain="ms_live_USER_READER_KEY",
+            mailsetu_smtp_id="4",
+        )
+        # 1. System / OTP email uses MAILSETU_SYSTEM_API_KEY + default platform mode
+        ok_send, _ = send_mailsetu_email(
+            db,
+            to_emails=["user@example.com"],
+            subject="Verify account",
+            html="<p>OTP</p>",
+            text="OTP",
+        )
+        assert ok_send is True
+
+        # 2. Inbox reader uses the user's separate key saved in /admin/settings
+        ok_read, _ = fetch_mailsetu_inbox(db, folders="INBOX", limit=5)
+        assert ok_read is True
+
+    assert calls[0]["url"].startswith("https://system-mailsetu.example.com/v1/emails/send")
+    assert calls[0]["auth"] == "Bearer ms_live_SYSTEM_SENDER_KEY"
+    assert calls[0]["body"]["send_mode"] == "platform"
+    assert "from" not in calls[0]["body"]
+
+    assert calls[1]["url"].startswith("https://user-reader-mailsetu.example.com/v1/emails/inbox")
+    assert calls[1]["auth"] == "Bearer ms_live_USER_READER_KEY"

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from extensions import get_session
@@ -140,6 +142,7 @@ def poll_diagnostics():
         )
     return render_template(
         "settings/settings.html",
+        system_sender_configured=bool(os.environ.get("MAILSETU_SYSTEM_API_KEY", "").strip()),
         setting=data,
         poll_report=report,
         csrf_token=get_csrf_token(),
