@@ -419,3 +419,44 @@ def test_portal_profile_orders_transactions_and_navbar_user_pill(test_app):
     home_logged = client.get("/").get_data(as_text=True)
     assert "nav-user-pill" in home_logged
     assert "System Admin" in home_logged
+
+
+def test_mailsetu_inbox_timeout_triggers_fast_inbox_fallback(test_app, monkeypatch):
+    """If MailSetu inbox read times out, fetch_mailsetu_inbox retries with a lightweight INBOX-only query."""
+    import json
+    import socket
+    from extensions import get_session
+    from features.mail.service import fetch_mailsetu_inbox
+    from features.settings.service import get_or_create_settings
+    from shared.security import encrypt_secret
+
+    calls = []
+
+    class _Resp:
+        status = 200
+        headers = {"Content-Type": "application/json"}
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self):
+            return json.dumps({"folders_checked": ["INBOX"], "messages": [{"uid": "u1", "mailbox": "INBOX", "from_email": "alerts@famapp.in", "subject": "Received", "text_body": "Received Rs 1.00 UTR FMPIB999888777"}]}).encode("utf-8")
+
+    def fake_urlopen(req, timeout=25):
+        calls.append(req.full_url)
+        if len(calls) == 1:
+            raise socket.timeout("The read operation timed out")
+        return _Resp()
+
+    with get_session() as db:
+        st = get_or_create_settings(db)
+        st.mailsetu_enabled = True
+        st.mailsetu_api_key_enc = encrypt_secret("ms_live_fallback_key")
+        st.mailsetu_smtp_id = 1
+        db.flush()
+
+        monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+        ok, data = fetch_mailsetu_inbox(db, limit=15)
+        assert ok is True
+        assert len(calls) == 2
+        assert "folders=INBOX&" in calls[1]
+        assert "from_contains" not in calls[1]
+        assert len(data["messages"]) == 1

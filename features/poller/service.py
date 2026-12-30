@@ -184,12 +184,15 @@ def _poll_via_mailsetu(*, preview_only: bool = False) -> dict:
         "error": "",
     }
     with get_session() as db:
+        # Fast primary read: fetch latest INBOX messages without heavy multi-domain server search
+        # (Python filters ALLOWED_SENDER_DOMAINS locally in microseconds, avoiding MailSetu IMAP timeouts)
         ok, result = fetch_mailsetu_inbox(
             db,
-            folders="INBOX,[Gmail]/Spam",
+            folders="INBOX",
             unseen_only=False,
-            from_contains=",".join(sorted(ALLOWED_SENDER_DOMAINS)),
-            limit=15,
+            from_contains="",
+            limit=12,
+            timeout=25,
         )
         if not ok or not isinstance(result, dict):
             logger.warning("MailSetu inbox poll failed: %s", result)
@@ -197,8 +200,34 @@ def _poll_via_mailsetu(*, preview_only: bool = False) -> dict:
             return report
 
         report["ok"] = True
-        report["folders_checked"] = result.get("folders_checked") or []
-        messages = result.get("messages") or []
+        folders_checked = list(result.get("folders_checked") or ["INBOX"])
+        messages = list(result.get("messages") or [])
+
+        # Optional lightweight Spam check (only if not already checked; non-fatal if slow/unavailable)
+        if "[Gmail]/Spam" not in folders_checked:
+            try:
+                ok_spam, spam_res = fetch_mailsetu_inbox(
+                    db,
+                    folders="[Gmail]/Spam",
+                    unseen_only=False,
+                    from_contains="",
+                    limit=5,
+                    timeout=10,
+                )
+                if ok_spam and isinstance(spam_res, dict):
+                    for f in (spam_res.get("folders_checked") or ["[Gmail]/Spam"]):
+                        if f not in folders_checked:
+                            folders_checked.append(f)
+                    seen_keys = {(str(m.get("mailbox", "INBOX")), str(m.get("uid", ""))) for m in messages}
+                    for sm in (spam_res.get("messages") or []):
+                        key = (str(sm.get("mailbox", "[Gmail]/Spam")), str(sm.get("uid", "")))
+                        if key not in seen_keys:
+                            seen_keys.add(key)
+                            messages.append(sm)
+            except Exception:
+                pass
+
+        report["folders_checked"] = folders_checked
         report["fetched"] = len(messages)
 
         for msg in messages:

@@ -136,30 +136,54 @@ def fetch_mailsetu_inbox(
     if sender_filter:
         params["from_contains"] = sender_filter
 
-    query = urllib.parse.urlencode(params)
-    endpoint = f"{base_url}/v1/emails/inbox?{query}"
-    req = urllib.request.Request(
-        endpoint,
-        headers=_mailsetu_headers(api_key),
-        method="GET",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=int(timeout if timeout is not None else DEFAULT_MAILSETU_INBOX_TIMEOUT)) as resp:
-            ct = resp.headers.get("Content-Type", "")
-            raw = resp.read().decode("utf-8", errors="replace")
-            if not raw:
-                return True, {}
-            try:
-                data = json.loads(raw)
-            except ValueError:
-                return False, _format_mailsetu_error("MailSetu inbox", resp.status, raw, "Non-JSON response", ct)
-            return True, data
-    except urllib.error.HTTPError as exc:
-        ct = exc.headers.get("Content-Type", "") if exc.headers else ""
-        body = exc.read().decode("utf-8", errors="replace")
-        return False, _format_mailsetu_error("MailSetu inbox", exc.code, body, str(exc.reason), ct)
-    except Exception as exc:
-        return False, f"MailSetu inbox request failed: {exc}"
+    req_timeout = int(timeout if timeout is not None else DEFAULT_MAILSETU_INBOX_TIMEOUT)
+
+    def _call(call_params: dict[str, str], call_timeout: int) -> tuple[bool, dict | str, bool]:
+        q = urllib.parse.urlencode(call_params)
+        endpoint = f"{base_url}/v1/emails/inbox?{q}"
+        req = urllib.request.Request(
+            endpoint,
+            headers=_mailsetu_headers(api_key),
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=call_timeout) as resp:
+                ct = resp.headers.get("Content-Type", "")
+                raw = resp.read().decode("utf-8", errors="replace")
+                if not raw:
+                    return True, {}, False
+                try:
+                    data = json.loads(raw)
+                except ValueError:
+                    return False, _format_mailsetu_error("MailSetu inbox", resp.status, raw, "Non-JSON response", ct), False
+                return True, data, False
+        except urllib.error.HTTPError as exc:
+            ct = exc.headers.get("Content-Type", "") if exc.headers else ""
+            body = exc.read().decode("utf-8", errors="replace")
+            return False, _format_mailsetu_error("MailSetu inbox", exc.code, body, str(exc.reason), ct), False
+        except (TimeoutError, socket.timeout) as exc:
+            return False, f"MailSetu inbox request failed: {exc}", True
+        except Exception as exc:
+            is_to = "timed out" in str(exc).lower()
+            return False, f"MailSetu inbox request failed: {exc}", is_to
+
+    ok, data_or_err, timed_out = _call(params, req_timeout)
+    if ok:
+        return True, data_or_err
+
+    # Automatic fast fallback on read timeout: fetch only recent INBOX messages without heavy multi-domain IMAP search
+    if timed_out:
+        fast_params = {
+            "smtp_id": str(smtp_id),
+            "folders": "INBOX",
+            "unseen_only": "false",
+            "limit": str(min(safe_limit, 8)),
+        }
+        ok2, data_or_err2, _ = _call(fast_params, max(20, req_timeout))
+        if ok2:
+            return True, data_or_err2
+        return False, data_or_err2
+    return False, data_or_err
 
 
 def check_mailsetu_inbox(session: Session, *, admin_username: str) -> tuple[bool, str]:
