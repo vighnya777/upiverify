@@ -50,18 +50,10 @@ def _issue_verification(session: Session, user: AdminUser, verify_base_url: str)
     now = utcnow()
     otp = f"{secrets.randbelow(900000) + 100000}"
     token = secrets.token_urlsafe(32)
-    ver = EmailVerification(
-        user_id=user.id,
-        email=user.email,
-        otp_hash=generate_password_hash(otp),
-        token=token,
-        expires_at=now + timedelta(minutes=VERIFICATION_EXPIRY_MINUTES),
-    )
-    session.add(ver)
-    session.flush()
 
     link = f"{verify_base_url.rstrip('/')}?token={token}"
-    subject = f"Verify your UPI Auto-Verify account — OTP {otp}"
+    # Security: NEVER include OTP digits in the email subject line; keep OTP strictly inside the body
+    subject = "Verify your UPI Auto-Verify account"
     text = (
         f"Hello {user.full_name},\n\n"
         f"Your email verification code is: {otp}\n"
@@ -69,15 +61,15 @@ def _issue_verification(session: Session, user: AdminUser, verify_base_url: str)
         f"Or verify directly using this link:\n{link}\n"
     )
     html = (
-        f"<div style='font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;border-radius:16px;background:#f8fbff;border:1px solid #dbeafe;'>"
-        f"<div style='background:linear-gradient(135deg,#0052ff,#06b6d4);color:#fff;padding:18px 20px;border-radius:12px;'>"
-        f"<div style='font-size:12px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.9;'>UPI Auto-Verify</div>"
+        f"<div style='font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;border-radius:16px;background:#f8fafc;border:1px solid #e2e8f0;'>"
+        f"<div style='background:linear-gradient(135deg,#059669,#10b981);color:#fff;padding:18px 20px;border-radius:12px;'>"
+        f"<div style='font-size:12px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.95;'>UPI Auto-Verify</div>"
         f"<h2 style='margin:6px 0 0;'>Verify Your Email</h2></div>"
         f"<div style='background:#fff;padding:20px;border-radius:12px;margin-top:14px;border:1px solid #e2e8f0;'>"
-        f"<p style='margin:0 0 12px;color:#0f172a;'>Hi <strong>{user.full_name}</strong>, use this 6-digit code to verify your account:</p>"
-        f"<div style='font-size:28px;font-weight:800;letter-spacing:0.25em;text-align:center;padding:14px;background:#eff6ff;color:#0052ff;border-radius:10px;margin:12px 0;'>{otp}</div>"
-        f"<p style='font-size:13px;color:#64748b;margin:12px 0;'>Expires in {VERIFICATION_EXPIRY_MINUTES} minutes. Or click below:</p>"
-        f"<p style='text-align:center;margin:16px 0 4px;'><a href='{link}' style='display:inline-block;padding:11px 20px;background:#0052ff;color:#fff;text-decoration:none;border-radius:10px;font-weight:700;'>Verify Email →</a></p>"
+        f"<p style='margin:0 0 12px;color:#0f172a;'>Hi <strong>{user.full_name}</strong>, use this 6-digit verification code to activate your account:</p>"
+        f"<div style='font-size:28px;font-weight:800;letter-spacing:0.25em;text-align:center;padding:14px;background:#ecfdf5;color:#047857;border-radius:10px;margin:12px 0;'>{otp}</div>"
+        f"<p style='font-size:13px;color:#475569;margin:12px 0;'>Expires in {VERIFICATION_EXPIRY_MINUTES} minutes. Never share this code with anyone.</p>"
+        f"<p style='text-align:center;margin:16px 0 4px;'><a href='{link}' style='display:inline-block;padding:11px 20px;background:#059669;color:#fff;text-decoration:none;border-radius:10px;font-weight:700;'>Verify Email →</a></p>"
         f"</div></div>"
     )
     sent, mail_msg = send_mailsetu_email(
@@ -89,6 +81,26 @@ def _issue_verification(session: Session, user: AdminUser, verify_base_url: str)
         actor_type="SYSTEM",
         actor_id="registration",
     )
+
+    # Safe invalidation: only supersede prior unexpired codes AFTER the new email is confirmed sent/accepted
+    if sent:
+        prior_active = session.execute(
+            select(EmailVerification).where(
+                EmailVerification.email == user.email,
+                EmailVerification.used_at.is_(None),
+            )
+        ).scalars().all()
+        for prev in prior_active:
+            prev.used_at = now
+        ver = EmailVerification(
+            user_id=user.id,
+            email=user.email,
+            otp_hash=generate_password_hash(otp),
+            token=token,
+            expires_at=now + timedelta(minutes=VERIFICATION_EXPIRY_MINUTES),
+        )
+        session.add(ver)
+        session.flush()
     return otp, token, sent, mail_msg
 
 
@@ -304,44 +316,58 @@ def issue_admin_login_otp(
     if not is_valid_email(clean_email):
         return "", False, "Admin email address is not configured."
 
+    now = utcnow()
     otp = f"{secrets.randbelow(1_000_000):06d}"
     token = secrets.token_urlsafe(32)
-    expires_at = utcnow() + timedelta(minutes=10)
-    rec = EmailVerification(
-        user_id=user.id,
-        email=clean_email,
-        otp_hash=generate_password_hash(otp),
-        token=token,
-        expires_at=expires_at,
-        attempts=0,
-    )
-    session.add(rec)
-    session.flush()
+    expires_at = now + timedelta(minutes=10)
 
-    subject = "UPI Auto-Verify — Admin Privilege Login OTP"
+    # Security: no OTP digits in subject line; keep OTP strictly inside body
+    subject = "Admin Login Verification — UPI Auto-Verify"
     text_body = (
         f"Hello {user.full_name},\n\n"
         f"Your 6-digit Admin Privilege Login OTP is: {otp}\n"
-        f"This code expires in 10 minutes. If you did not attempt to sign in, change your password immediately.\n"
+        f"This code expires in 10 minutes. If you did not attempt to login, change your password immediately.\n"
     )
     html_body = (
         f"<div style='font-family:Inter,Arial,sans-serif;max-width:520px;margin:auto;padding:24px;"
         f"border:1px solid #e2e8f0;border-radius:14px;'>"
         f"<h2 style='margin:0 0 8px;color:#059669;'>Admin Privilege Verification</h2>"
         f"<p style='color:#334155;'>Hello <strong>{user.full_name}</strong>,</p>"
-        f"<p style='color:#334155;'>Enter this 6-digit OTP to unlock your admin dashboard:</p>"
+        f"<p style='color:#334155;'>Enter this 6-digit code to unlock your admin dashboard:</p>"
         f"<div style='font-size:30px;font-weight:800;letter-spacing:8px;text-align:center;"
         f"background:#ecfdf5;color:#047857;padding:14px;border-radius:10px;margin:16px 0;'>{otp}</div>"
-        f"<p style='color:#64748b;font-size:12px;'>Expires in 10 minutes · Up to 5 attempts allowed.</p>"
+        f"<p style='color:#475569;font-size:12px;'>Expires in 10 minutes · Up to 5 attempts allowed.</p>"
         f"</div>"
     )
     sent, mail_msg = send_mailsetu_email(
         session,
-        to_email=clean_email,
+        to_emails=[clean_email],
         subject=subject,
         html=html_body,
         text=text_body,
+        actor_type="ADMIN",
+        actor_id=user.username,
     )
+    # Safe invalidation: only supersede existing active OTP if new email is confirmed sent/accepted
+    if sent:
+        prior_active = session.execute(
+            select(EmailVerification).where(
+                EmailVerification.user_id == user.id,
+                EmailVerification.used_at.is_(None),
+            )
+        ).scalars().all()
+        for prev in prior_active:
+            prev.used_at = now
+        rec = EmailVerification(
+            user_id=user.id,
+            email=clean_email,
+            otp_hash=generate_password_hash(otp),
+            token=token,
+            expires_at=expires_at,
+            attempts=0,
+        )
+        session.add(rec)
+        session.flush()
     log_audit(
         session,
         "ADMIN_OTP_SENT" if sent else "ADMIN_OTP_SEND_FAILED",

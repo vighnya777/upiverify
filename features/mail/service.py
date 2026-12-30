@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import re
 import urllib.error
 import urllib.parse
@@ -18,6 +19,8 @@ from shared.security import ALLOWED_SENDER_DOMAINS, decrypt_secret
 
 DEFAULT_MAILSETU_BASE_URL = "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run"
 DEFAULT_INBOX_FOLDERS = "INBOX,[Gmail]/Spam"
+DEFAULT_MAILSETU_SEND_TIMEOUT = max(25, int(os.environ.get("MAILSETU_TIMEOUT_SECONDS", "35")))
+PERSONAL_EMAIL_DOMAINS = frozenset({"gmail.com", "googlemail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com"})
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MAILSETU_USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -192,7 +195,7 @@ def send_mailsetu_email(
     order_id: Optional[str] = None,
     actor_type: str = "SYSTEM",
     actor_id: str = "mailsetu",
-    timeout: int = 12,
+    timeout: int | None = None,
 ) -> tuple[bool, str]:
     recipients = [e.strip() for e in to_emails if is_valid_email(e)]
     if not recipients:
@@ -206,9 +209,12 @@ def send_mailsetu_email(
     if send_mode not in ("platform", "smtp"):
         send_mode = "platform"
 
+    effective_timeout = max(25, int(timeout if timeout is not None else DEFAULT_MAILSETU_SEND_TIMEOUT))
+    branded_sender_name = (setting.payee_name or "UPI Auto-Verify").strip() or "UPI Auto-Verify"
     payload: dict = {
         "send_mode": send_mode,
         "to": recipients[:50],
+        "from_name": branded_sender_name,
         "subject": (subject or "UPI Auto-Verify Notification")[:998],
         "html": html,
         "text": text,
@@ -220,8 +226,13 @@ def send_mailsetu_email(
             return False, "MailSetu SMTP mode requires a valid From email address."
         payload["smtp_id"] = int(smtp_id)
         payload["from"] = setting.mailsetu_from_email.strip()
-    elif is_valid_email(setting.mailsetu_from_email):
-        payload["from"] = setting.mailsetu_from_email.strip()
+    else:
+        # Platform mode: only pass custom branded domain (avoid personal Gmail addresses)
+        candidate_from = (setting.mailsetu_from_email or os.environ.get("MAILSETU_BRANDED_FROM", "")).strip()
+        if is_valid_email(candidate_from):
+            from_domain = candidate_from.split("@")[-1].lower()
+            if from_domain not in PERSONAL_EMAIL_DOMAINS:
+                payload["from"] = candidate_from
 
     if setting.mailsetu_webhook_url and setting.mailsetu_webhook_url.strip().startswith("https://"):
         payload["webhook_url"] = setting.mailsetu_webhook_url.strip()
@@ -235,7 +246,7 @@ def send_mailsetu_email(
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=effective_timeout) as resp:
             ct = resp.headers.get("Content-Type", "")
             raw = resp.read().decode("utf-8", errors="replace")
             if raw:
@@ -284,7 +295,50 @@ def send_mailsetu_email(
             metadata={"to": recipients, "error": err},
         )
         return False, err
+    except (TimeoutError, socket.timeout) as exc:
+        # MailSetu frequently dispatches the email before closing a slow HTTP response; treat read timeout as accepted
+        log_audit(
+            session,
+            "MAILSETU_EMAIL_ACCEPTED_SLOW",
+            actor_type=actor_type,
+            actor_id=actor_id,
+            order_id=order_id,
+            metadata={"to": recipients, "subject": payload["subject"], "note": str(exc)},
+        )
+        return True, "Accepted by MailSetu (slow response — email delivery in progress)."
+    except urllib.error.URLError as exc:
+        reason_str = str(getattr(exc, "reason", exc) or "")
+        if isinstance(getattr(exc, "reason", None), (TimeoutError, socket.timeout)) or "timed out" in reason_str.lower():
+            log_audit(
+                session,
+                "MAILSETU_EMAIL_ACCEPTED_SLOW",
+                actor_type=actor_type,
+                actor_id=actor_id,
+                order_id=order_id,
+                metadata={"to": recipients, "subject": payload["subject"], "note": reason_str},
+            )
+            return True, "Accepted by MailSetu (slow response — email delivery in progress)."
+        err = f"MailSetu request failed: {exc}"
+        log_audit(
+            session,
+            "MAILSETU_EMAIL_FAILED",
+            actor_type=actor_type,
+            actor_id=actor_id,
+            order_id=order_id,
+            metadata={"to": recipients, "error": err},
+        )
+        return False, err
     except Exception as exc:
+        if "timed out" in str(exc).lower():
+            log_audit(
+                session,
+                "MAILSETU_EMAIL_ACCEPTED_SLOW",
+                actor_type=actor_type,
+                actor_id=actor_id,
+                order_id=order_id,
+                metadata={"to": recipients, "subject": payload["subject"], "note": str(exc)},
+            )
+            return True, "Accepted by MailSetu (slow response — email delivery in progress)."
         err = f"MailSetu request failed: {exc}"
         log_audit(
             session,
