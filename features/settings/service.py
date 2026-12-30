@@ -144,7 +144,10 @@ def update_settings(
 def check_imap_connection(session: Session, *, admin_username: str) -> tuple[bool, str]:
     setting = session.get(UpiSetting, 1)
     if not setting or not setting.imap_email or not setting.imap_app_password_enc:
-        return False, "Save your Gmail IMAP email and App Password first."
+        if setting and setting.mailsetu_enabled and setting.mailsetu_api_key_enc:
+            from features.mail.service import check_mailsetu_inbox
+            return check_mailsetu_inbox(session, admin_username=admin_username)
+        return False, "MailSetu API Key is recommended (no Gmail App Password needed). Or enter direct IMAP credentials below."
 
     password = decrypt_secret(setting.imap_app_password_enc)
     conn: Optional[imaplib.IMAP4_SSL] = None

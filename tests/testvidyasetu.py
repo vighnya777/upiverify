@@ -460,3 +460,22 @@ def test_mailsetu_inbox_timeout_triggers_fast_inbox_fallback(test_app, monkeypat
         assert "folders=INBOX&" in calls[1]
         assert "from_contains" not in calls[1]
         assert len(data["messages"]) == 1
+
+
+def test_settings_mailsetu_webhook_self_test_without_app_password(test_app):
+    """Admin can self-test inbound MailSetu webhook without Gmail App Password or external webhook URL."""
+    import re
+    client = test_app.test_client()
+    login_html = client.get("/auth/login").get_data(as_text=True)
+    csrf = re.search(r'name="csrf_token" value="([^"]+)"', login_html).group(1)
+    client.post("/auth/login", data={"csrf_token": csrf, "username": "admin", "password": "strongpass123"})
+
+    st_html = client.get("/admin/settings").get_data(as_text=True)
+    assert "Test MailSetu Webhook" in st_html
+    assert "no Gmail App Password required" in st_html
+    csrf2 = re.search(r'name="csrf_token" value="([^"]+)"', st_html).group(1)
+
+    r = client.post("/admin/settings/test-mailsetu-webhook", data={"csrf_token": csrf2}, follow_redirects=True)
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert "MailSetu Instant Webhook Receiver is READY" in body

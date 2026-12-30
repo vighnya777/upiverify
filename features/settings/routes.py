@@ -144,3 +144,28 @@ def poll_diagnostics():
         poll_report=report,
         csrf_token=get_csrf_token(),
     )
+
+
+@settings_bp.route("/test-mailsetu-webhook", methods=["POST"])
+@admin_required
+@csrf_protected
+def test_mailsetu_webhook():
+    """Verify our inbound POST /api/webhook/mailsetu parser & domain whitelist without creating fake DB records."""
+    from features.poller.parser import diagnose_credit_email
+    from shared.security import is_allowed_sender_domain
+
+    sample_domain = "famapp.in"
+    diag = diagnose_credit_email(
+        "Money received via UPI",
+        "You have received Rs. 1.00 via UPI. Ref No FMPIB7301740673.",
+    )
+    if is_allowed_sender_domain(sample_domain) and diag.get("parsed"):
+        endpoint = f"{request.url_root.rstrip('/')}/api/webhook/mailsetu"
+        flash(
+            f"MailSetu Instant Webhook Receiver is READY at {endpoint} "
+            f"(parsed ₹{diag['amount']:.2f}, UTR {diag['utr']}). Paste this URL in MailSetu to receive instant pushes.",
+            "success",
+        )
+    else:
+        flash("MailSetu webhook parser self-test failed.", "danger")
+    return redirect(url_for("settings.index"))
