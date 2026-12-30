@@ -271,7 +271,7 @@ def test_every_template_extends_base_or_admin_shell():
     import os
     for root, _, files in os.walk("templates"):
         for f in files:
-            if not f.endswith(".html") or f == "base.html":
+            if not f.endswith(".html") or f == "base.html" or f.startswith("_"):
                 continue
             path = os.path.join(root, f)
             head = open(path, "r", encoding="utf-8").read(250)
@@ -330,3 +330,92 @@ def test_dashboard_redirect_footer_auth_home_docs_and_404(test_app):
     assert ">Pay<" in h404
     assert ">API Docs<" in h404
     assert ">Login<" in h404
+
+
+def test_mailsetu_slow_timeout_branded_sender_and_safe_otp_resend(test_app, monkeypatch):
+    """Verify slow MailSetu timeout treated as accepted, no OTP in subject, branded sender, and resend preserves old OTP on failure."""
+    import re
+    import socket
+    from extensions import get_session
+    from features.auth.service import register_user, resend_verification, verify_email_by_otp
+    from features.mail.service import send_mailsetu_email
+    from features.settings.service import get_or_create_settings
+    from shared.security import encrypt_secret
+
+    # 1. Slow MailSetu socket.timeout -> accepted gracefully, personal Gmail not sent as platform 'from'
+    captured_payloads = []
+    def fake_urlopen_timeout(req, timeout=35):
+        import json
+        assert timeout >= 25
+        captured_payloads.append(json.loads(req.data.decode("utf-8")))
+        raise socket.timeout("The read operation timed out")
+
+    with get_session() as db:
+        st = get_or_create_settings(db)
+        st.mailsetu_enabled = True
+        st.mailsetu_api_key_enc = encrypt_secret("ms_live_test_key")
+        st.mailsetu_send_mode = "platform"
+        st.mailsetu_from_email = "personaluser@gmail.com"
+        st.payee_name = "UPI Auto-Verify"
+        db.flush()
+
+        monkeypatch.setattr("urllib.request.urlopen", fake_urlopen_timeout)
+        ok, msg = send_mailsetu_email(
+            db,
+            to_emails=["student@example.com"],
+            subject="Verify your UPI Auto-Verify account",
+            html="<p>Code 123456</p>",
+            text="Code 123456",
+        )
+        assert ok is True
+        assert "accepted" in msg.lower()
+        assert captured_payloads[0]["from_name"] == "UPI Auto-Verify"
+        assert "from" not in captured_payloads[0]  # Personal gmail stripped in platform mode
+
+    # 2. OTP removed from subject & failed resend does NOT invalidate existing valid OTP
+    sent_log = []
+    def fake_send_ok(session, **kw):
+        sent_log.append(kw)
+        return True, "Sent via MailSetu (accepted)"
+
+    monkeypatch.setattr("features.auth.service.send_mailsetu_email", fake_send_ok)
+    with get_session() as db:
+        user, _, sent = register_user(
+            db,
+            full_name="Priya Joshi",
+            username="priya_otp",
+            email="priya@example.com",
+            password="StrongPassword123",
+            confirm_password="StrongPassword123",
+            verify_base_url="https://upiverify.test/auth/verify",
+        )
+        assert user is not None and sent is True
+        subj = sent_log[0]["subject"]
+        assert re.search(r"\b\d{6}\b", subj) is None, f"OTP leaked in subject: {subj}"
+        orig_otp = re.search(r"code is: (\d{6})", sent_log[0]["text"]).group(1)
+
+        # Simulate a hard MailSetu failure on resend -> old OTP MUST still work!
+        monkeypatch.setattr("features.auth.service.send_mailsetu_email", lambda s, **kw: (False, "HTTP 500"))
+        ok_res, _ = resend_verification(db, email="priya@example.com", verify_base_url="https://upiverify.test/auth/verify")
+        assert ok_res is False
+
+        ok_verify, _ = verify_email_by_otp(db, "priya@example.com", orig_otp)
+        assert ok_verify is True
+
+
+def test_portal_profile_orders_transactions_and_navbar_user_pill(test_app):
+    """Verify /portal/profile, /portal/orders, /portal/transactions render and navbar displays account info."""
+    client = test_app.test_client()
+    # Login as admin
+    login_page = client.get("/auth/login").get_data(as_text=True)
+    import re
+    csrf = re.search(r'name="csrf_token" value="([^"]+)"', login_page).group(1)
+    client.post("/auth/login", data={"csrf_token": csrf, "username": "admin", "password": "strongpass123"})
+
+    for path in ("/portal", "/portal/profile", "/portal/orders", "/portal/transactions"):
+        resp = client.get(path)
+        assert resp.status_code == 200, f"{path} returned {resp.status_code}"
+
+    home_logged = client.get("/").get_data(as_text=True)
+    assert "nav-user-pill" in home_logged
+    assert "System Admin" in home_logged
