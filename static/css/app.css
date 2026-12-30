@@ -916,3 +916,316 @@ code {
   color: var(--primary);
   margin-bottom: 0.5rem;
 }
+
+/* === Active Public Nav Highlight & Instant Verification Banner === */
+.nav-links a.active {
+  color: var(--primary-dark, #047857);
+  background: var(--primary-soft, #ecfdf5);
+  border-radius: 9px;
+  font-weight: 700;
+}
+.nav-links a.btn.nav-btn-active {
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.28);
+}
+.verifying-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  border-radius: 12px;
+  padding: 0.65rem 0.9rem;
+  margin-bottom: 0.85rem;
+  text-align: left;
+}
+.verifying-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.verifying-copy strong {
+  font-size: 0.88rem;
+  color: #065f46;
+}
+.verifying-copy small {
+  font-size: 0.74rem;
+  color: #047857;
+}
+.verify-spinner {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2.5px solid #a7f3d0;
+  border-top-color: #059669;
+  flex-shrink: 0;
+  animation: verify-spin 0.85s linear infinite;
+}
+@keyframes verify-spin {
+  to { transform: rotate(360deg); }
+}
+.webhook-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.65rem 0.8rem;
+  margin-top: 0.45rem;
+  flex-wrap: wrap;
+}
+.webhook-box code {
+  font-size: 0.8rem;
+  color: #0f172a;
+  word-break: break-all;
+}
+
+/* === Fix #4: Navbar Login Button High-Contrast Emerald + White Text === */
+.nav-links a.btn-primary,
+.nav-links a.btn-primary:visited {
+  background: #059669;
+  color: #ffffff !important;
+  border: 1px solid #059669;
+  padding: 0.5rem 1.05rem;
+  font-weight: 700;
+  border-radius: 10px;
+}
+.nav-links a.btn-primary:hover,
+.nav-links a.btn-primary:focus-visible {
+  background: #047857;
+  color: #ffffff !important;
+  border-color: #047857;
+}
+
+/* === Fix #7: Global & Admin Footer === */
+.site-footer {
+  margin-top: 3rem;
+  border-top: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+.footer-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 1.15rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  color: #475569;
+}
+.footer-links {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  flex-wrap: wrap;
+}
+.footer-links a {
+  color: #334155;
+  text-decoration: none;
+  font-weight: 500;
+}
+.footer-links a:hover {
+  color: #059669;
+  text-decoration: underline;
+}
+.admin-footer {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: #475569;
+}
+
+/* === Fix #9, #10, #13: Placeholders, Required Stars, Currency Input, Password Strength, Trust Cards === */
+input::placeholder,
+textarea::placeholder {
+  color: #64748b !important;
+  opacity: 1 !important;
+}
+.req-star {
+  color: #dc2626;
+  font-weight: 700;
+}
+.currency-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.currency-prefix {
+  position: absolute;
+  left: 0.85rem;
+  font-weight: 800;
+  font-size: 1rem;
+  color: #047857;
+  pointer-events: none;
+}
+.currency-wrap input {
+  padding-left: 2.1rem !important;
+}
+.field-helper {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: #475569;
+  font-weight: 500;
+}
+.trust-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 1.15rem;
+}
+.trust-title {
+  font-size: 0.98rem !important;
+  font-weight: 700;
+  color: #0f172a !important;
+  margin-bottom: 0.25rem;
+}
+.trust-desc {
+  font-size: 0.88rem !important;
+  color: #334155 !important;
+  line-height: 1.48;
+}
+.pw-strength {
+  margin-top: 0.45rem;
+}
+.pw-strength-bar {
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 0.3rem;
+}
+#pw-strength-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.pw-reqs {
+  list-style: none;
+  padding: 0;
+  margin: 0.45rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 0.75rem;
+  font-size: 0.78rem;
+  color: #475569;
+}
+.pw-reqs li::before {
+  content: "○ ";
+  color: #94a3b8;
+  font-weight: 700;
+}
+.pw-reqs li.met {
+  color: #047857;
+  font-weight: 600;
+}
+.pw-reqs li.met::before {
+  content: "✓ ";
+  color: #059669;
+}
+.terms-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.86rem;
+  color: #334155;
+  cursor: pointer;
+  line-height: 1.4;
+}
+.terms-check input {
+  margin-top: 3px;
+  width: auto !important;
+  flex-shrink: 0;
+}
+.info-list {
+  padding-left: 1.25rem;
+  color: #334155;
+  line-height: 1.65;
+  font-size: 0.94rem;
+}
+
+/* === Fix #11: API Docs TOC, Code Wrap (Zero Overflow), Copy Buttons === */
+.docs-toc {
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+.docs-toc-title {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+  color: #475569;
+  margin-bottom: 0.5rem;
+}
+.docs-toc-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.75rem;
+}
+.docs-toc-links a {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #047857;
+  text-decoration: none;
+  padding: 0.25rem 0.55rem;
+  border-radius: 8px;
+  background: #ecfdf5;
+}
+.docs-toc-links a:hover {
+  background: #d1fae5;
+}
+.code-wrap {
+  position: relative;
+  max-width: 100%;
+}
+.code-box {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 0.95rem 4.2rem 0.95rem 1rem;
+  border-radius: 12px;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  margin: 0;
+}
+.code-copy-btn {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 0.28rem 0.65rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.code-copy-btn:hover {
+  background: #059669;
+  border-color: #059669;
+}
+@media (max-width: 560px) {
+  .pw-reqs {
+    grid-template-columns: 1fr;
+  }
+}
