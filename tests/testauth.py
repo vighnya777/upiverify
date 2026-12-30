@@ -103,6 +103,15 @@ def test_admin_privilege_required_and_animations(test_app):
         rej_order.failure_reason = "UTR not found"
         paid_id, rej_id = paid_order.id, rej_order.id
 
+    # Non-owner student1 cannot open another payer's receipt
+    assert client.get(f"/orders/{paid_id}/receipt").status_code == 403
+
+    # Admin session can inspect receipts and sees PAID/REJECTED animations
+    with client.session_transaction() as sess:
+        sess["admin_username"] = "admin"
+        sess["admin_role"] = "admin"
+        sess["admin_privilege_verified"] = True
+
     paid_html = client.get(f"/orders/{paid_id}/receipt").get_data(as_text=True)
     assert "checkmark-svg" in paid_html
     assert "Payment Confirmed" in paid_html

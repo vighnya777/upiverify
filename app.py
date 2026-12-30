@@ -48,6 +48,38 @@ def create_app(database_url: str | None = None) -> Flask:
     app.register_blueprint(docs_bp)
     app.register_blueprint(portal_bp)
 
+    @app.after_request
+    def apply_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "img-src 'self' data:; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com data:; "
+            "script-src 'self' 'unsafe-inline'; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'",
+        )
+        if request.is_secure or app.config.get("IS_RENDER"):
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
+        p = request.path or ""
+        if (
+            p.startswith("/admin")
+            or p.startswith("/portal")
+            or p.startswith("/auth")
+            or (p.startswith("/orders/") and (p.endswith("/receipt") or p.endswith("/status")))
+        ):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
     @app.context_processor
     def inject_csrf():
         return {"csrf_token": get_csrf_token()}
@@ -55,7 +87,6 @@ def create_app(database_url: str | None = None) -> Flask:
     @app.route("/healthz")
     def healthz():
         return jsonify({"status": "ok", "poller": get_poller_status()})
-
 
     @app.route("/dashboard")
     def dashboard_shortcut():

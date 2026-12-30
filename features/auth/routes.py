@@ -27,6 +27,7 @@ from shared.security import (
     csrf_protected,
     get_csrf_token,
     is_admin_session,
+    is_safe_next_url,
     rate_limit,
 )
 
@@ -34,6 +35,7 @@ auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
 
 def _complete_login_session(user: AdminUser, *, remember: bool, next_url: str | None) -> str:
+    owned_orders = list(session.get("owned_order_ids") or [])
     session.clear()
     session.permanent = remember
     if remember:
@@ -44,10 +46,12 @@ def _complete_login_session(user: AdminUser, *, remember: bool, next_url: str | 
     session["admin_email"] = user.email or ""
     session["admin_privilege_verified"] = True
     session["last_activity"] = int(time.time())
+    if owned_orders:
+        session["owned_order_ids"] = owned_orders[-20:]
     is_admin = str(user.role or "").strip().lower() in ALLOWED_ADMIN_ROLES
     default_dest = url_for("review.payments") if is_admin else url_for("portal.index")
     dest = next_url or default_dest
-    if not dest.startswith("/") or (not is_admin and dest.startswith("/admin")):
+    if not is_safe_next_url(dest) or (not is_admin and dest.startswith("/admin")):
         dest = default_dest
     return dest
 
@@ -76,7 +80,10 @@ def login():
 
                 if otp_required and target_email:
                     _, sent, mail_msg = issue_admin_login_otp(db, user, recipient_email=target_email)
+                    owned_orders = list(session.get("owned_order_ids") or [])
                     session.clear()
+                    if owned_orders:
+                        session["owned_order_ids"] = owned_orders[-20:]
                     session["pending_admin_user_id"] = user.id
                     session["pending_admin_email"] = target_email
                     session["pending_admin_remember"] = remember

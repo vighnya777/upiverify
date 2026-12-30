@@ -117,7 +117,17 @@ def test_api_order_creation_return_url_and_hmac_webhook(test_app, monkeypatch):
     assert parsed["order"]["reference_id"] == "STU-102-FEE-5"
     assert parsed["order"]["utr"] == "601122334455"
 
-    # Receipt page renders Return to Application button with exact return_url
+    # Unauthenticated receipt access redirects to login route guard
+    r_rcpt_unauth = client.get(f"/orders/{order_id}/receipt")
+    assert r_rcpt_unauth.status_code == 302
+    assert "/auth/login" in r_rcpt_unauth.headers["Location"]
+
+    # Authenticated payer (matching payer_contact email) sees Return to Application button
+    with client.session_transaction() as sess:
+        sess["admin_username"] = "soham"
+        sess["admin_role"] = "merchant"
+        sess["admin_email"] = "soham@example.com"
+        sess["admin_privilege_verified"] = True
     r_rcpt = client.get(f"/orders/{order_id}/receipt")
     assert r_rcpt.status_code == 200
     assert b"Return to Application" in r_rcpt.data
