@@ -73,7 +73,8 @@
         <tr><th>Direct Gmail IMAP Fallback</th><td><span class="badge {% if st_info.imap_configured %}badge-paid{% else %}badge-pending{% endif %}">{% if st_info.imap_configured %}Configured{% else %}Not Set{% endif %}</span></td></tr>
         <tr><th>VidyaSetu HMAC-SHA256 Webhook</th><td><span class="badge {% if st_info.webhook_enabled %}badge-paid{% else %}badge-pending{% endif %}">{% if st_info.webhook_enabled %}Active{% else %}Disabled{% endif %}</span></td></tr>
         <tr><th>Admin Email OTP Privilege Guard</th><td><span class="badge {% if st_info.admin_otp_enabled %}badge-paid{% else %}badge-late_paid{% endif %}">{% if st_info.admin_otp_enabled %}Enforced{% else %}Optional{% endif %}</span></td></tr>
-        <tr><th>Last Poller Telemetry</th><td>Fetched: <strong>{{ poller.last_fetched }}</strong> · Matched: <strong>{{ poller.last_matched }}</strong>{% if poller.last_error %} · <span style="color:#b91c1c;">{{ poller.last_error }}</span>{% endif %}</td></tr>
+        <tr><th>MailSetu Instant Webhook (Primary)</th><td><code>POST /api/webhook/mailsetu</code> · Received: <strong>{{ poller.webhook_received or 0 }}</strong> · Matched: <strong>{{ poller.webhook_matched or 0 }}</strong>{% if poller.last_webhook_at %} · Last push: {{ poller.last_webhook_at }}{% endif %}</td></tr>
+        <tr><th>Backup Poller Telemetry (Every {{ poller.interval_seconds }}s)</th><td>Fetched: <strong>{{ poller.last_fetched }}</strong> · Matched: <strong>{{ poller.last_matched }}</strong>{% if poller.last_error %} · <span style="color:#b91c1c;">{{ poller.last_error }}</span>{% endif %}</td></tr>
       </tbody>
     </table>
   </div>

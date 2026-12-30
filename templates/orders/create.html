@@ -23,25 +23,35 @@
   {% else %}
     <div style="margin-bottom:1.15rem;">
       <h2 style="margin:0 0 2px;font-size:1.18rem;letter-spacing:-0.01em;">Create Payment Order</h2>
-      <p class="muted" style="margin:0;font-size:0.84rem;">Enter your details to generate a 15-minute dynamic UPI QR.</p>
+      <p class="muted" style="margin:0;font-size:0.85rem;">Fields marked <span class="req-star">*</span> are required to generate a 15-minute dynamic UPI QR.</p>
     </div>
     <form method="POST" action="{{ url_for('orders.create') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="field">
-        <label for="reference_id">Invoice / Reference ID</label>
-        <input id="reference_id" name="reference_id" type="text" required placeholder="INV-2026-001">
+        <label for="reference_id">Invoice / Reference ID <span class="req-star" aria-hidden="true">*</span></label>
+        <input id="reference_id" name="reference_id" type="text" required placeholder="e.g. INV-2026-001">
       </div>
       <div class="field">
-        <label for="payer_name">Payer Name</label>
-        <input id="payer_name" name="payer_name" type="text" required placeholder="Aarav Sharma">
+        <label for="payer_name">Payer Name <span class="req-star" aria-hidden="true">*</span></label>
+        <input id="payer_name" name="payer_name" type="text" required placeholder="Enter full name">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="payer_email">Email <small class="muted">(for instant receipt)</small></label>
+          <input id="payer_email" name="payer_email" type="email" placeholder="name@example.com" autocomplete="email">
+        </div>
+        <div class="field">
+          <label for="payer_phone">Phone <small class="muted">(optional)</small></label>
+          <input id="payer_phone" name="payer_phone" type="tel" placeholder="10-digit mobile number" inputmode="tel" autocomplete="tel">
+        </div>
       </div>
       <div class="field">
-        <label for="payer_contact">Email (for Instant Receipt) or Phone</label>
-        <input id="payer_contact" name="payer_contact" type="text" placeholder="aarav@example.com">
-      </div>
-      <div class="field">
-        <label for="amount">Amount (INR)</label>
-        <input id="amount" name="amount" type="number" step="0.01" min="1" required placeholder="500.00" inputmode="decimal">
+        <label for="amount">Amount (INR) <span class="req-star" aria-hidden="true">*</span></label>
+        <div class="currency-wrap">
+          <span class="currency-prefix" aria-hidden="true">₹</span>
+          <input id="amount" name="amount" type="number" step="0.01" min="1" max="100000" required placeholder="500.00" inputmode="decimal">
+        </div>
+        <small class="field-helper">Min ₹1 · Max ₹1,00,000 per UPI transaction</small>
       </div>
       <button type="submit" class="btn btn-primary btn-block">Generate Dynamic UPI QR</button>
     </form>
@@ -51,24 +61,24 @@
 <section class="trust-grid" aria-label="Security and verification features">
   <div class="trust-card">
     <div class="trust-icon" aria-hidden="true">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
     </div>
     <div class="trust-title">Secure UPI</div>
-    <div class="trust-desc">Direct VPA transfer with encrypted settings</div>
+    <div class="trust-desc">Direct VPA transfer with encrypted credentials and zero middleman fees.</div>
   </div>
   <div class="trust-card">
     <div class="trust-icon" aria-hidden="true">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
     </div>
-    <div class="trust-title">Auto Verify</div>
-    <div class="trust-desc">Exact unique-paise bank alert matching</div>
+    <div class="trust-title">Instant Auto-Verify</div>
+    <div class="trust-desc">Real-time MailSetu webhook push plus 15-second unique-paise bank matching.</div>
   </div>
   <div class="trust-card">
     <div class="trust-icon" aria-hidden="true">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
     </div>
     <div class="trust-title">Instant Receipt</div>
-    <div class="trust-desc">Printable &amp; emailed UTR confirmation</div>
+    <div class="trust-desc">Printable digital receipt and instant emailed UTR confirmation.</div>
   </div>
 </section>
 {% endblock %}

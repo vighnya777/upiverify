@@ -7,27 +7,46 @@
     <div>
       <span class="paise-pill" style="margin-bottom:0.45rem;">REST API v1.0 · Production Ready</span>
       <h1 style="margin:0.2rem 0 0.35rem;font-size:1.65rem;">UPI Auto-Verify API Docs</h1>
-      <p class="muted" style="margin:0;font-size:0.92rem;">Accept zero-fee UPI &amp; FamPay payments in any website, Android app, or backend with unique paise matching, QR checkout, and HMAC-SHA256 signed webhooks.</p>
+      <p style="margin:0;font-size:0.94rem;color:#334155;">Accept zero-fee UPI &amp; FamPay payments in any website, Android app, or backend with instant MailSetu webhook verification, unique-paise matching, QR checkout, and HMAC-SHA256 webhooks.</p>
     </div>
     <a class="btn btn-outline btn-sm" href="{{ url_for('webhook.api_openapi') }}" target="_blank">OpenAPI JSON ↗</a>
   </div>
-  <hr class="sep">
-  <div class="field" style="margin-bottom:0;">
+
+  <nav class="docs-toc" aria-label="Table of contents">
+    <div class="docs-toc-title">On this page</div>
+    <div class="docs-toc-links">
+      <a href="#base-url">Base URL</a>
+      <a href="#authentication">1. Authentication</a>
+      <a href="#endpoints">2. Endpoints</a>
+      <a href="#create-order">3. Create Order</a>
+      <a href="#mailsetu-webhook">4. MailSetu Webhook</a>
+      <a href="#vidyasetu-webhook">5. Outbound Webhook</a>
+      <a href="#errors">6. Status Codes</a>
+    </div>
+  </nav>
+
+  <div id="base-url" class="field" style="margin-bottom:0;margin-top:1rem;">
     <label>Base URL</label>
-    <pre class="code-box">{{ base_url }}</pre>
+    <div class="code-wrap">
+      <button type="button" class="code-copy-btn" data-copy-code>Copy</button>
+      <pre class="code-box">{{ base_url }}</pre>
+    </div>
   </div>
 </div>
 
-<div class="card card-md" style="margin-bottom:1.25rem;">
+<div id="authentication" class="card card-md" style="margin-bottom:1.25rem;">
   <h2 style="margin-top:0;font-size:1.18rem;">1. Authentication</h2>
-  <p class="muted" style="font-size:0.9rem;">All protected endpoints require the <code>X-API-Key</code> header (configured in Admin Settings). Never expose your API key in frontend JavaScript — call these endpoints from your backend server.</p>
-  <pre class="code-box">X-API-Key: YOUR_EXTERNAL_API_KEY
+  <p style="font-size:0.92rem;color:#334155;">All protected endpoints require the <code>X-API-Key</code> header (create or regenerate keys in <a href="/portal" class="link">API Keys</a> or Admin Settings). Keep your key strictly on your backend server.</p>
+  <div class="code-wrap">
+    <button type="button" class="code-copy-btn" data-copy-code>Copy</button>
+    <pre class="code-box">X-API-Key: YOUR_API_KEY
 Content-Type: application/json</pre>
+  </div>
 </div>
 
-<div class="card card-md" style="margin-bottom:1.25rem;">
+<div id="endpoints" class="card card-md" style="margin-bottom:1.25rem;">
   <h2 style="margin-top:0;font-size:1.18rem;">2. Endpoints Reference</h2>
-  <div class="table-wrap">
+  <div class="table-wrap" style="box-shadow:none;">
     <table class="table">
       <thead>
         <tr>
@@ -45,15 +64,18 @@ Content-Type: application/json</pre>
         <tr><td><span class="badge badge-paid">GET</span></td><td class="mono">/api/orders/&lt;order_id&gt;</td><td>X-API-Key</td><td>Fetch live status, UTR, receipt &amp; URLs</td></tr>
         <tr><td><span class="badge badge-pending">POST</span></td><td class="mono">/api/orders/&lt;order_id&gt;/utr</td><td>X-API-Key</td><td>Verify/attach manual 12-digit UTR / FamPay Ref</td></tr>
         <tr><td><span class="badge badge-late_paid">POST</span></td><td class="mono">/api/orders/&lt;order_id&gt;/cancel</td><td>X-API-Key</td><td>Cancel a <code>PENDING</code> order</td></tr>
-        <tr><td><span class="badge badge-pending">POST</span></td><td class="mono">/api/poll</td><td>X-API-Key</td><td>Trigger immediate email reader check (cron-safe)</td></tr>
+        <tr><td><span class="badge badge-pending">POST</span></td><td class="mono">/api/poll</td><td>X-API-Key</td><td>Trigger immediate email reader check (15s backup)</td></tr>
+        <tr><td><span class="badge badge-paid">POST</span></td><td class="mono">/api/webhook/mailsetu</td><td>Secret (opt)</td><td>Primary instant MailSetu incoming email webhook</td></tr>
       </tbody>
     </table>
   </div>
 </div>
 
-<div class="card card-md" style="margin-bottom:1.25rem;">
+<div id="create-order" class="card card-md" style="margin-bottom:1.25rem;">
   <h2 style="margin-top:0;font-size:1.18rem;">3. Create Payment Order (cURL)</h2>
-  <pre class="code-box">curl -X POST {{ base_url }}/api/orders \
+  <div class="code-wrap">
+    <button type="button" class="code-copy-btn" data-copy-code>Copy</button>
+    <pre class="code-box">curl -X POST {{ base_url }}/api/orders \
   -H "Content-Type: application/json" \
   -H "X-API-Key: YOUR_API_KEY" \
   -H "Idempotency-Key: ORDER-REF-101" \
@@ -64,8 +86,11 @@ Content-Type: application/json</pre>
     "amount": "500.00",
     "return_url": "https://yourapp.com/payment/done"
   }'</pre>
-  <p class="muted" style="font-size:0.86rem;margin-bottom:0.4rem;"><strong>Response (<code>201 Created</code>):</strong> Redirect your user to <code>pay_url</code> (QR + UPI intent link).</p>
-  <pre class="code-box">{
+  </div>
+  <p style="font-size:0.88rem;color:#334155;margin:0.85rem 0 0.45rem;"><strong>Response (<code>201 Created</code>):</strong> Redirect your payer to <code>pay_url</code> (dynamic QR + UPI intent buttons).</p>
+  <div class="code-wrap">
+    <button type="button" class="code-copy-btn" data-copy-code>Copy</button>
+    <pre class="code-box">{
   "order_id": "UPI2612291337BAF79D",
   "reference_id": "ORDER-REF-101",
   "base_amount": "500.00",
@@ -76,53 +101,57 @@ Content-Type: application/json</pre>
   "status_url": "{{ base_url }}/orders/UPI2612291337BAF79D/status.json",
   "receipt_url": "{{ base_url }}/orders/UPI2612291337BAF79D/receipt"
 }</pre>
+  </div>
 </div>
 
-<div class="card card-md" style="margin-bottom:1.25rem;">
-  <h2 style="margin-top:0;font-size:1.18rem;">4. Python &amp; JavaScript Examples</h2>
-  <p class="muted" style="font-size:0.86rem;margin-bottom:0.35rem;"><strong>Python</strong></p>
-  <pre class="code-box">import requests
+<div id="mailsetu-webhook" class="card card-md" style="margin-bottom:1.25rem;">
+  <div class="header-row" style="margin-bottom:0.5rem;">
+    <h2 style="margin:0;font-size:1.18rem;">4. MailSetu Instant Webhook (Primary)</h2>
+    <span class="badge badge-paid">Instant · 15s Backup Poller</span>
+  </div>
+  <p style="font-size:0.9rem;color:#334155;margin-top:0;">Configure MailSetu to POST incoming bank/FamPay credit emails to <code>{{ base_url }}/api/webhook/mailsetu</code>. Optionally enforce <code>MAILSETU_WEBHOOK_SECRET</code> via <code>X-MailSetu-Secret</code> or HMAC-SHA256 <code>X-MailSetu-Signature</code>.</p>
+  <div class="code-wrap">
+    <button type="button" class="code-copy-btn" data-copy-code>Copy</button>
+    <pre class="code-box">POST {{ base_url }}/api/webhook/mailsetu
+Content-Type: application/json
+X-MailSetu-Secret: YOUR_OPTIONAL_SECRET
 
-resp = requests.post(
-    "{{ base_url }}/api/orders",
-    headers={"X-API-Key": "YOUR_API_KEY", "Idempotency-Key": "INV-42"},
-    json={
-        "reference_id": "INV-42",
-        "payer_name": "Riya Joshi",
-        "payer_contact": "riya@example.com",
-        "amount": "199.00",
-        "return_url": "https://yourapp.com/done",
-    },
-    timeout=15,
-)
-order = resp.json()
-print("Redirect user to:", order["pay_url"])</pre>
-  <p class="muted" style="font-size:0.86rem;margin-bottom:0.35rem;"><strong>Node.js / Fetch</strong></p>
-  <pre class="code-box">const res = await fetch("{{ base_url }}/api/orders", {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    "X-API-Key": process.env.UPIVERIFY_API_KEY,
-    "Idempotency-Key": "INV-42",
-  },
-  body: JSON.stringify({
-    reference_id: "INV-42",
-    payer_name: "Riya Joshi",
-    amount: "199.00",
-    return_url: "https://yourapp.com/done",
-  }),
-});
-const order = await res.json();</pre>
+{
+  "uid": "msg-1001",
+  "mailbox": "INBOX",
+  "from_email": "alerts@famapp.in",
+  "subject": "Money received via UPI",
+  "text_body": "You have received Rs. 500.01 via UPI. Ref No 412345678901."
+}</pre>
+  </div>
 </div>
 
-<div class="card card-md" style="margin-bottom:1.25rem;">
-  <h2 style="margin-top:0;font-size:1.18rem;">5. Verify HMAC-SHA256 Webhooks</h2>
-  <p class="muted" style="font-size:0.9rem;">On <code>payment.paid</code>, <code>payment.late</code>, or <code>payment.rejected</code>, UPI Auto-Verify sends a signed <code>POST</code> request to your Webhook URL with headers <code>X-UPIVerify-Event</code>, <code>X-UPIVerify-Timestamp</code>, and <code>X-UPIVerify-Signature</code>.</p>
-  <pre class="code-box">import hashlib, hmac
+<div id="vidyasetu-webhook" class="card card-md" style="margin-bottom:1.25rem;">
+  <h2 style="margin-top:0;font-size:1.18rem;">5. Outbound Payment Webhook (HMAC-SHA256)</h2>
+  <p style="font-size:0.9rem;color:#334155;">When an order becomes <code>PAID</code>, <code>LATE_PAID</code>, or <code>REJECTED</code>, we POST a signed JSON payload to your configured Webhook URL with header <code>X-UPIVerify-Signature: sha256=&lt;hex&gt;</code>.</p>
+  <div class="code-wrap">
+    <button type="button" class="code-copy-btn" data-copy-code>Copy</button>
+    <pre class="code-box">import hashlib, hmac
 
-def verify_signature(secret: str, timestamp: str, raw_body: bytes, header_sig: str) -> bool:
-    signed = f"{timestamp}.".encode("utf-8") + raw_body
-    expected = "sha256=" + hmac.new(secret.encode("utf-8"), signed, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, header_sig)</pre>
+def verify_signature(raw_body: bytes, header_sig: str, secret: str) -> bool:
+    expected = "sha256=" + hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header_sig or "")</pre>
+  </div>
+</div>
+
+<div id="errors" class="card card-md">
+  <h2 style="margin-top:0;font-size:1.18rem;">6. HTTP Status Codes</h2>
+  <div class="table-wrap" style="box-shadow:none;">
+    <table class="table">
+      <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">200 / 201</td><td>Request succeeded or payment order created.</td></tr>
+        <tr><td class="mono">400</td><td>Validation error (invalid amount, missing fields, or bad JSON).</td></tr>
+        <tr><td class="mono">401</td><td>Missing or invalid <code>X-API-Key</code> or webhook secret.</td></tr>
+        <tr><td class="mono">404</td><td>Order or endpoint not found.</td></tr>
+        <tr><td class="mono">429</td><td>Rate limit exceeded — retry after a few seconds.</td></tr>
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}

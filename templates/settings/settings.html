@@ -61,9 +61,17 @@
           <input id="admin_notify_email" name="admin_notify_email" type="email" value="{{ setting.admin_notify_email }}" placeholder="admin@yourdomain.com">
         </div>
       </div>
-      <div class="field" style="margin-bottom:0;">
+      <div class="field">
         <label for="mailsetu_webhook_url">MailSetu Delivery Webhook (optional HTTPS)</label>
         <input id="mailsetu_webhook_url" name="mailsetu_webhook_url" type="url" value="{{ setting.mailsetu_webhook_url }}" placeholder="https://yourdomain.com/hooks/mailsetu">
+      </div>
+      <div class="field" style="margin-bottom:0;">
+        <label>Instant Payment Verification Webhook (Configure in MailSetu)</label>
+        <div class="webhook-box">
+          <code>{{ request.url_root.rstrip('/') }}/api/webhook/mailsetu</code>
+          <button type="button" class="btn btn-outline btn-sm" data-copy="{{ request.url_root.rstrip('/') }}/api/webhook/mailsetu" data-copy-label="MailSetu webhook URL copied">Copy URL</button>
+        </div>
+        <small class="muted">Primary: instant push to <code>POST /api/webhook/mailsetu</code> · Backup: 15-second inbox poller. Optional env: <code>MAILSETU_WEBHOOK_SECRET</code>.</small>
       </div>
     </div>
 

@@ -4,11 +4,14 @@
 {% block content %}
 <div class="card error-card">
   <div class="error-code">404</div>
-  <h1 style="margin:0 0 0.5rem;font-size:1.45rem;">Page Not Found</h1>
-  <p class="muted" style="margin:0 0 1.5rem;">The payment link or page you requested does not exist or may have been moved.</p>
-  <div class="btn-row" style="justify-content:center;">
-    <a href="{{ url_for('orders.home') }}" class="btn btn-primary">Back to Pay</a>
+  <h1 style="margin:0 0 0.5rem;font-size:1.5rem;">Page Not Found</h1>
+  <p style="margin:0 auto 1.5rem;max-width:440px;color:#334155;font-size:0.95rem;">
+    The payment link, order, or page you requested could not be found. It may have expired, been moved, or the URL may contain a typo.
+  </p>
+  <div class="btn-row" style="justify-content:center;flex-wrap:wrap;">
+    <a href="{{ url_for('orders.home') }}" class="btn btn-primary">Pay</a>
     <a href="/docs" class="btn btn-outline">API Docs</a>
+    <a href="{{ url_for('auth.login') }}" class="btn btn-outline">Login</a>
   </div>
 </div>
 {% endblock %}
