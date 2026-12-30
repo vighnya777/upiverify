@@ -189,7 +189,7 @@ def _poll_via_mailsetu(*, preview_only: bool = False) -> dict:
             folders="INBOX,[Gmail]/Spam",
             unseen_only=False,
             from_contains=",".join(sorted(ALLOWED_SENDER_DOMAINS)),
-            limit=25,
+            limit=15,
         )
         if not ok or not isinstance(result, dict):
             logger.warning("MailSetu inbox poll failed: %s", result)
@@ -436,14 +436,33 @@ def poll_once() -> int:
 
 
 _web_poller_started = False
+_web_poller_lock_fh = None
+
+
+def _acquire_poller_leader_lock() -> bool:
+    """Ensure only one Gunicorn worker runs the in-process backup poller (avoids duplicate MailSetu calls)."""
+    global _web_poller_lock_fh
+    try:
+        import fcntl
+        fh = open("/tmp/upiverify_web_poller.lock", "w")
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _web_poller_lock_fh = fh
+        return True
+    except BlockingIOError:
+        return False
+    except Exception:
+        return True
 
 
 def start_web_poller_if_enabled(interval_seconds: int = 15) -> bool:
-    """Optional in-process background poller for Render Free Tier (no paid worker needed)."""
+    """Optional in-process background poller for Render Free Tier (single leader across workers)."""
     global _web_poller_started
     if _web_poller_started:
         return False
     if os.environ.get("ENABLE_WEB_POLLER", "").strip().lower() not in ("1", "true", "yes", "on"):
+        return False
+    if not _acquire_poller_leader_lock():
+        logger.info("Skipping duplicate web poller in secondary worker (leader active)")
         return False
     _web_poller_started = True
     safe_interval = max(10, int(interval_seconds))

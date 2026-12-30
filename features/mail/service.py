@@ -20,6 +20,7 @@ from shared.security import ALLOWED_SENDER_DOMAINS, decrypt_secret
 DEFAULT_MAILSETU_BASE_URL = "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run"
 DEFAULT_INBOX_FOLDERS = "INBOX,[Gmail]/Spam"
 DEFAULT_MAILSETU_SEND_TIMEOUT = max(25, int(os.environ.get("MAILSETU_TIMEOUT_SECONDS", "35")))
+DEFAULT_MAILSETU_INBOX_TIMEOUT = max(25, int(os.environ.get("MAILSETU_INBOX_TIMEOUT_SECONDS", "35")))
 PERSONAL_EMAIL_DOMAINS = frozenset({"gmail.com", "googlemail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com"})
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MAILSETU_USER_AGENT = (
@@ -110,8 +111,8 @@ def fetch_mailsetu_inbox(
     folders: str = DEFAULT_INBOX_FOLDERS,
     unseen_only: bool = False,
     from_contains: Optional[str] = None,
-    limit: int = 25,
-    timeout: int = 15,
+    limit: int = 15,
+    timeout: int | None = None,
 ) -> tuple[bool, dict | str]:
     """Read incoming emails over HTTPS via MailSetu GET /v1/emails/inbox."""
     base_url, api_key, smtp_id, _ = _resolve_mailsetu_config(session)
@@ -143,7 +144,7 @@ def fetch_mailsetu_inbox(
         method="GET",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=int(timeout if timeout is not None else DEFAULT_MAILSETU_INBOX_TIMEOUT)) as resp:
             ct = resp.headers.get("Content-Type", "")
             raw = resp.read().decode("utf-8", errors="replace")
             if not raw:
