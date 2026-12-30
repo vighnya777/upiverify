@@ -7,6 +7,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
+from urllib.parse import urlparse
 from sqlalchemy import and_, select, text
 from sqlalchemy.orm import Session
 
@@ -28,6 +29,16 @@ def to_money(value: Decimal | float | int | str) -> Decimal:
 
 def as_utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def _sanitize_return_url(url: str) -> Optional[str]:
+    raw = (url or "").strip()
+    if not raw:
+        return None
+    parsed = urlparse(raw)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return None
+    return raw[:500]
 
 
 def _allocate_unique_amount(session: Session, base_amount: Decimal, now: datetime) -> Decimal:
@@ -63,6 +74,7 @@ def create_order(
     base_amount: Decimal,
     payer_contact: str = "",
     return_url: str = "",
+    created_by_user: Optional[str] = None,
     now: Optional[datetime] = None,
 ) -> PaymentOrder:
     setting = get_or_create_settings(session)
@@ -83,7 +95,8 @@ def create_order(
         row.status = "EXPIRED"
 
     unique_amount = _allocate_unique_amount(session, base, ts)
-    order_id = f"UPI{ts.strftime('%y%m%d%H%M')}{secrets.token_hex(3).upper()}"
+    # High-entropy 48-bit random suffix prevents order ID enumeration
+    order_id = f"UPI{ts.strftime('%y%m%d%H%M')}{secrets.token_hex(6).upper()}"
     upi_uri = build_upi_uri(setting.upi_id, setting.payee_name, unique_amount, order_id)
 
     order = PaymentOrder(
@@ -91,11 +104,12 @@ def create_order(
         reference_id=reference_id.strip(),
         payer_name=payer_name.strip(),
         payer_contact=payer_contact.strip(),
+        created_by_user=(created_by_user or "").strip() or None,
         base_amount=base,
         unique_amount=unique_amount,
         status="PENDING",
         upi_uri=upi_uri,
-        return_url=(return_url or "").strip() or None,
+        return_url=_sanitize_return_url(return_url),
         expires_at=ts + timedelta(minutes=ORDER_EXPIRY_MINUTES),
         created_at=ts,
     )
@@ -106,7 +120,7 @@ def create_order(
         session,
         "ORDER_CREATED",
         actor_type="PAYER",
-        actor_id=order.payer_name,
+        actor_id=order.created_by_user or order.payer_name,
         order_id=order.id,
         metadata={
             "reference_id": order.reference_id,

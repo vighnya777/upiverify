@@ -1,4 +1,4 @@
-"""PaymentOrder SQLAlchemy model with unique UTR constraint and optional return_url."""
+"""PaymentOrder SQLAlchemy model with unique UTR constraint, ownership tracking, and optional return_url."""
 
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ class PaymentOrder(Base):
     reference_id = Column(String(64), nullable=False)
     payer_name = Column(String(160), nullable=False)
     payer_contact = Column(String(160), nullable=True)
+    created_by_user = Column(String(120), nullable=True, index=True)
     base_amount = Column(Numeric(10, 2), nullable=False)
     unique_amount = Column(Numeric(10, 2), nullable=False)
     status = Column(String(20), nullable=False, default="PENDING")
@@ -58,6 +59,7 @@ class PaymentOrder(Base):
             "reference_id": self.reference_id,
             "payer_name": self.payer_name,
             "payer_contact": self.payer_contact or "",
+            "created_by_user": self.created_by_user or "",
             "base_amount": f"{Decimal(str(self.base_amount)):.2f}",
             "unique_amount": f"{Decimal(str(self.unique_amount)):.2f}",
             "status": self.status,

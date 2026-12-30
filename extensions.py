@@ -28,11 +28,17 @@ def init_db(database_url: str) -> Engine:
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
     elif url.startswith("postgresql"):
-        # Neon pooler / serverless Postgres friendly settings
-        kwargs["pool_recycle"] = 280
+        # Neon pooler / serverless Postgres friendly settings with TCP keepalives
+        kwargs["pool_recycle"] = 240
         kwargs["pool_size"] = 5
         kwargs["max_overflow"] = 10
-        kwargs["connect_args"] = {"connect_timeout": 10}
+        kwargs["connect_args"] = {
+            "connect_timeout": 10,
+            "keepalives": 1,
+            "keepalives_idle": 30,
+            "keepalives_interval": 10,
+            "keepalives_count": 5,
+        }
     _engine = create_engine(url, **kwargs)
     _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False, future=True)
     return _engine
@@ -61,6 +67,7 @@ def _ensure_missing_columns(engine: Engine) -> None:
         ("admin_users", "email_verified", "BOOLEAN NOT NULL DEFAULT TRUE"),
         ("admin_users", "failed_attempts", "INTEGER NOT NULL DEFAULT 0"),
         ("admin_users", "locked_until", "TIMESTAMP"),
+        ("upi_payment_orders", "created_by_user", "VARCHAR(120)"),
     ]
     with engine.begin() as conn:
         for table_name, col_name, col_def in migrations:

@@ -1,4 +1,4 @@
-"""Shared security: Fernet encryption, CSRF, rate limiting, sender whitelist, session timeout & admin privilege auth."""
+"""Shared security: Fernet encryption, CSRF, rate limiting, sender whitelist, session timeout, route guards & IDOR checks."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ import time
 from collections import defaultdict, deque
 from functools import wraps
 from threading import Lock
-from typing import Callable
+from typing import Callable, Optional
+from urllib.parse import urlparse
 from cryptography.fernet import Fernet, InvalidToken
 from flask import abort, flash, redirect, request, session, url_for
 
@@ -72,6 +73,19 @@ def is_allowed_sender_domain(domain: str) -> bool:
     if not clean:
         return False
     return any(clean == d or clean.endswith("." + d) for d in ALLOWED_SENDER_DOMAINS)
+
+
+def is_safe_next_url(target: Optional[str]) -> bool:
+    """Strictly allow only relative in-app paths (blocks //evil.com, /\\evil.com, and external schemes)."""
+    raw = (target or "").strip()
+    if not raw or not raw.startswith("/"):
+        return False
+    if raw.startswith("//") or raw.startswith("/\\") or "\\" in raw:
+        return False
+    if any(ord(ch) < 32 for ch in raw):
+        return False
+    parsed = urlparse(raw)
+    return not parsed.scheme and not parsed.netloc
 
 
 def get_csrf_token() -> str:
@@ -168,6 +182,37 @@ def is_admin_session() -> bool:
     )
 
 
+def remember_owned_order(order_id: str) -> None:
+    """Track orders created in this browser session so legitimate payers retain ownership after login."""
+    oid = (order_id or "").strip()
+    if not oid:
+        return
+    owned = list(session.get("owned_order_ids") or [])
+    if oid not in owned:
+        owned.append(oid)
+    session["owned_order_ids"] = owned[-20:]
+
+
+def can_access_order(order) -> bool:
+    """Return True if the authenticated session is allowed to view this order's receipt/details."""
+    if is_admin_session():
+        return True
+    username = (session.get("admin_username") or "").strip().lower()
+    if not username or not session.get("admin_privilege_verified", True):
+        return False
+    created_by = (getattr(order, "created_by_user", None) or "").strip().lower()
+    if created_by and created_by == username:
+        return True
+    user_email = (session.get("admin_email") or "").strip().lower()
+    payer_contact = (getattr(order, "payer_contact", None) or "").strip().lower()
+    if user_email and payer_contact and payer_contact == user_email:
+        return True
+    owned = set(session.get("owned_order_ids") or [])
+    if getattr(order, "id", "") in owned:
+        return True
+    return False
+
+
 def admin_required(view_fn: Callable) -> Callable:
     @wraps(view_fn)
     def wrapper(*args, **kwargs):
@@ -188,9 +233,13 @@ def login_required(view_fn: Callable) -> Callable:
     @wraps(view_fn)
     def wrapper(*args, **kwargs):
         if not session.get("admin_username"):
+            if "/receipt" in request.path:
+                flash("Please log in to view this payment receipt.", "warning")
             return redirect(url_for("auth.login", next=request.path))
         if not _check_session_timeout():
             return redirect(url_for("auth.login", next=request.path))
+        if not session.get("admin_privilege_verified", True):
+            return redirect(url_for("auth.admin_otp"))
         return view_fn(*args, **kwargs)
 
     return wrapper
